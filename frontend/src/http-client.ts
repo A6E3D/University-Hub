@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { supabase } from '@/lib/supabase'
 
 const getApiUrl = (): string => {
   return `http://${import.meta.env.VITE_API_URL}`
@@ -14,7 +15,19 @@ const httpClient = axios.create({
 })
 
 httpClient.interceptors.request.use(
-  (request) => {
+  async (request) => {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession()
+
+    console.log('[http-client] ->', request.method, request.url, {
+      hasSession: !!session,
+    })
+
+    if (session) {
+      request.headers.Authorization = `Bearer ${session.access_token}`
+    }
+
     return request
   },
   (error) => {
@@ -24,11 +37,22 @@ httpClient.interceptors.request.use(
 
 httpClient.interceptors.response.use(
   (response) => {
+    console.log(
+      '[http-client] <-',
+      response.config.method,
+      response.config.url,
+      response.status,
+    )
     return response
   },
   (error) => {
     // Handle global errors
-    console.error('Received error', error)
+    console.error('[http-client] <- error', {
+      url: error.config?.url,
+      status: error.response?.status,
+      data: error.response?.data,
+      message: error.message,
+    })
     return Promise.reject(error)
   },
 )

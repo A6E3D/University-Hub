@@ -13,6 +13,11 @@ class Settings(BaseSettings):
     environment: str = "development"
     cors_origins: str = "http://localhost:5173"
 
+    supabase_url: str
+    # Legacy HS256 shared secret - only needed as a fallback for Supabase
+    # projects that haven't migrated to asymmetric JWT signing keys yet.
+    supabase_jwt_secret: str | None = None
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
