@@ -8,20 +8,27 @@ FastAPI backend + Vite/React frontend, backed by Supabase (Postgres database + G
 .
 ├── backend/
 │   ├── src/backend/
-│   │   ├── backend_api.py   # FastAPI app entrypoint - routes, CORS, startup
+│   │   ├── backend_api.py   # FastAPI app entrypoint - registers routers, CORS, startup
 │   │   ├── auth.py          # Verifies Supabase access tokens (JWKS)
+│   │   ├── deps.py          # Role checks: profile, admin, club admin
 │   │   ├── db_helper.py     # Settings + async SQLAlchemy engine/session
-│   │   ├── models.py        # SQLAlchemy ORM models
+│   │   ├── models/          # SQLAlchemy ORM models, one module per feature
+│   │   ├── routers/         # One APIRouter module per feature
+│   │   ├── services/        # Business logic behind the routers
 │   │   ├── api_types/       # Pydantic request/response schemas
+│   │   ├── seed/            # Demo data (python -m backend.seed)
 │   │   └── cache/           # In-process TTL cache
+│   ├── sql/                 # One-off SQL changes to existing tables
 │   ├── .env.example
 │   └── pyproject.toml
 │
 └── frontend/
     ├── src/
     │   ├── pages/            # Route-level pages (landing, sign-in, dashboard, onboarding)
-    │   ├── providers/        # ThemeProvider, AuthProvider (Supabase session)
-    │   ├── components/       # ProtectedRoute, shadcn ui/ components
+    │   ├── features/         # One folder per feature (events, clubs, incidents, map, admin)
+    │   ├── providers/        # ThemeProvider, AuthProvider (Supabase session), ProfileProvider
+    │   ├── components/       # App shell, route guards, CampusMap, shadcn ui/ components
+    │   ├── types/            # Shared API types (UserProfile, Building)
     │   ├── lib/               # Supabase client, misc utils
     │   ├── http-client.ts    # axios instance - attaches the Supabase access token
     │   └── App.tsx           # Route definitions
@@ -40,7 +47,17 @@ cp .env.example .env   # then fill in the values, see below
 poetry run uvicorn backend.backend_api:app --reload --port 8000
 ```
 
-The server runs at `http://localhost:8000`. On startup it connects to Supabase Postgres and creates the `users` table if it doesn't exist yet. `GET /health` is a quick sanity check that the DB connection works.
+The server runs at `http://localhost:8000` (interactive API docs at `/docs`). On startup it connects to Supabase Postgres and creates any of the app's tables that don't exist yet. It never alters existing tables, so column changes go in `backend/sql/` and are run once in the Supabase SQL Editor. `GET /health` is a quick sanity check that the DB connection works.
+
+If your `users` table predates the role columns, run `backend/sql/2026-10-20-shabab-user-roles.sql` once.
+
+### Demo data
+
+```
+poetry run python -m backend.seed
+```
+
+This is idempotent. It seeds campus buildings and incident categories, and once an admin profile exists, it also seeds demo clubs and events. To get an admin profile, put your email in `ADMIN_EMAILS`, sign in through the app once, then re-run the seed.
 
 ### Environment variables (`backend/.env`)
 
@@ -50,6 +67,7 @@ The server runs at `http://localhost:8000`. On startup it connects to Supabase P
 | `SUPABASE_URL` | Supabase Dashboard → Project Settings → API | Used to fetch Supabase's public JWKS to verify access tokens (`auth.py`) - no shared secret needed |
 | `SUPABASE_KEY` | Supabase Dashboard → Project Settings → API | Optional - only needed if you use the `supabase-py` client directly |
 | `CORS_ORIGINS` | — | Comma-separated list of origins allowed to call this API, e.g. `http://localhost:5173` |
+| `ADMIN_EMAILS` | — | Comma-separated emails that become general admins (`role = 'admin'`) when their profile is created or next loaded |
 | `ENVIRONMENT` | — | Free-form, e.g. `development` |
 
 ### Supabase setup
@@ -100,8 +118,8 @@ The app runs at `http://localhost:5173`.
 
 1. Landing page (`/`) → **Get Started** → `/sign-in`.
 2. `/sign-in` → **Continue with Google** → Google account picker → Supabase completes the OAuth exchange → redirected to `/dashboard`.
-3. `/dashboard` calls `GET /users/me`:
-   - `404` → no profile yet → redirect to `/onboarding`.
+3. `ProfileProvider` calls `GET /users/me`:
+   - `404` → no profile yet → `RequireProfile` redirects to `/onboarding`.
    - `200` → show the dashboard.
 4. `/onboarding` collects the user's name and calls `POST /users/me`, creating their profile row, then redirects back to `/dashboard` (which now succeeds).
 5. All authorization happens on the backend: `httpClient` attaches the Supabase session's access token as a `Bearer` header on every request, and `backend/src/backend/auth.py` verifies it against Supabase's JWKS before any route runs.

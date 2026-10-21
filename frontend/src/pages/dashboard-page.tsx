@@ -1,82 +1,73 @@
-import axios from 'axios'
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Button } from '@/components/ui/button'
-import httpClient from '@/http-client'
-import { useAuth } from '@/providers/auth-provider'
+import { Link } from 'react-router-dom'
+import { Page } from '@/components/page'
+import { cn } from '@/lib/utils'
+import { useProfile } from '@/providers/profile-provider'
 
-type UserProfile = {
-  id: string
-  email: string
-  full_name: string
-  created_at: string
+type HubLink = { to: string; title: string; description: string; tag: string; color: string }
+
+// Colours follow the design's meaning: pink = events, mint = live/map,
+// orange = incidents, lavender = clubs/info, yellow = admin/selected.
+const LINKS: HubLink[] = [
+  { to: '/map', title: 'Campus map', description: "See what's live and where.", tag: 'Map', color: 'bg-brand-mint' },
+  { to: '/events', title: 'Events', description: 'Club events and campus activities.', tag: 'Events', color: 'bg-brand-pink' },
+  { to: '/clubs', title: 'Clubs', description: 'Find a club or request a new one.', tag: 'Clubs', color: 'bg-brand-lavender' },
+  {
+    to: '/incidents/report',
+    title: 'Report an incident',
+    description: 'Something broken? Tell the right people.',
+    tag: 'Incidents',
+    color: 'bg-brand-orange',
+  },
+  {
+    to: '/incidents/map',
+    title: 'Incident heat map',
+    description: 'Where issues are piling up.',
+    tag: 'Incidents',
+    color: 'bg-brand-orange',
+  },
+]
+
+const ADMIN_LINK: HubLink = {
+  to: '/admin',
+  title: 'Admin',
+  description: 'Approve clubs, manage club admins, moderate reports.',
+  tag: 'Admin',
+  color: 'bg-brand-yellow',
+}
+
+function todayLabel(): string {
+  return new Date().toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
 export function DashboardPage() {
-  const navigate = useNavigate()
-  const { signOut } = useAuth()
-  const [profile, setProfile] = useState<UserProfile | null>(null)
-  const [checking, setChecking] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-
-    httpClient
-      .get<UserProfile>('/users/me')
-      .then((res) => {
-        if (!cancelled) setProfile(res.data)
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return
-
-        if (axios.isAxiosError(err) && err.response?.status === 404) {
-          navigate('/onboarding', { replace: true })
-          return
-        }
-
-        setError('Could not load your profile.')
-      })
-      .finally(() => {
-        if (!cancelled) setChecking(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [navigate])
-
-  if (checking) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p className="text-sm text-muted-foreground">Loading...</p>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p className="text-sm text-destructive">{error}</p>
-      </div>
-    )
-  }
+  const { profile, isAdmin } = useProfile()
+  const firstName = profile?.full_name.split(/\s+/)[0]
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-4">
-      <h1 className="text-2xl font-semibold text-foreground">
-        Welcome, {profile?.full_name}
-      </h1>
-      <p className="text-muted-foreground">{profile?.email}</p>
-      <Button
-        variant="outline"
-        onClick={() => {
-          navigate('/', { replace: true })
-          void signOut()
-        }}
-      >
-        Sign out
-      </Button>
-    </div>
+    <Page
+      eyebrow={`${todayLabel()} · Main campus`}
+      title="Around campus now."
+      description={`Welcome back, ${firstName}. Where to?`}
+    >
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {[...LINKS, ...(isAdmin ? [ADMIN_LINK] : [])].map((link) => (
+          <Link
+            key={link.to}
+            to={link.to}
+            className="group flex flex-col overflow-hidden rounded-xl border-2 border-foreground bg-card shadow-hard-lg transition-[transform,box-shadow] outline-none hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard-xl focus-visible:ring-3 focus-visible:ring-ring"
+          >
+            <div className="flex items-center gap-2 border-b-2 border-foreground bg-background px-4 py-2.5">
+              <span className={cn('size-3 rounded-[3px] border-2 border-foreground', link.color)} />
+              <span className="text-eyebrow flex-1">{link.tag}</span>
+              <span className="text-lg leading-none">↗</span>
+            </div>
+            <div className="flex flex-1 flex-col gap-1.5 p-5 group-hover:bg-accent">
+              <div className="text-display text-3xl">{link.title}</div>
+              <p className="text-[15px] text-muted-foreground group-hover:text-accent-foreground">{link.description}</p>
+            </div>
+          </Link>
+        ))}
+      </div>
+    </Page>
   )
 }

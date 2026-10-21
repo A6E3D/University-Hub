@@ -19,4 +19,12 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // shadcn components export their cva variants next to the component,
+    // and providers export their use*() hook next to the provider.
+    files: ['src/components/ui/**/*.tsx', 'src/providers/**/*.tsx'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
+  },
 ])
