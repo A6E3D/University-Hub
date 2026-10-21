@@ -6,7 +6,7 @@ import L, { type LatLngTuple } from 'leaflet'
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png'
 import markerIcon from 'leaflet/dist/images/marker-icon.png'
 import markerShadow from 'leaflet/dist/images/marker-shadow.png'
-import { MapContainer, TileLayer } from 'react-leaflet'
+import { MapContainer, TileLayer, ZoomControl } from 'react-leaflet'
 import { CAMPUS_BOUNDS, CAMPUS_CENTER, CAMPUS_ZOOM } from '@/lib/campus'
 import { cn } from '@/lib/utils'
 
@@ -37,13 +37,16 @@ export function CampusMap({ className, children, center = CAMPUS_CENTER, zoom = 
       maxBounds={CAMPUS_BOUNDS}
       maxBoundsViscosity={0.8}
       scrollWheelZoom
-      // `isolate` keeps Leaflet's high z-index panes below our dialogs/menus.
-      className={cn('isolate z-0 h-full min-h-80 w-full', className)}
+      zoomControl={false}
+      // `isolate` keeps Leaflet's high z-index panes below our dialogs/menus;
+      // `uh-campus-map` applies the design's greyscale tiles (index.css).
+      className={cn('uh-campus-map isolate z-0 h-full min-h-80 w-full', className)}
     >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
+      <ZoomControl position="bottomright" />
       {children}
     </MapContainer>
   )

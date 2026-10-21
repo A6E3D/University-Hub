@@ -1,37 +1,42 @@
-import {
-  CalendarDaysIcon,
-  FlameIcon,
-  MapIcon,
-  ShieldCheckIcon,
-  TriangleAlertIcon,
-  UsersIcon,
-  type LucideIcon,
-} from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Page } from '@/components/page'
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
 import { useProfile } from '@/providers/profile-provider'
 
-type HubLink = { to: string; title: string; description: string; icon: LucideIcon }
+type HubLink = { to: string; title: string; description: string; tag: string; color: string }
 
+// Colours follow the design's meaning: pink = events, mint = live/map,
+// orange = incidents, lavender = clubs/info, yellow = admin/selected.
 const LINKS: HubLink[] = [
-  { to: '/events', title: 'Events', description: 'Browse upcoming campus events.', icon: CalendarDaysIcon },
-  { to: '/clubs', title: 'Clubs', description: 'Find clubs or request a new one.', icon: UsersIcon },
-  { to: '/map', title: 'Campus map', description: 'See what is happening where.', icon: MapIcon },
+  { to: '/map', title: 'Campus map', description: "See what's live and where.", tag: 'Map', color: 'bg-brand-mint' },
+  { to: '/events', title: 'Events', description: 'Club events and campus activities.', tag: 'Events', color: 'bg-brand-pink' },
+  { to: '/clubs', title: 'Clubs', description: 'Find a club or request a new one.', tag: 'Clubs', color: 'bg-brand-lavender' },
   {
     to: '/incidents/report',
     title: 'Report an incident',
-    description: 'Tell us about a problem on campus.',
-    icon: TriangleAlertIcon,
+    description: 'Something broken? Tell the right people.',
+    tag: 'Incidents',
+    color: 'bg-brand-orange',
   },
-  { to: '/incidents/map', title: 'Incident heat map', description: 'Where issues are concentrated.', icon: FlameIcon },
+  {
+    to: '/incidents/map',
+    title: 'Incident heat map',
+    description: 'Where issues are piling up.',
+    tag: 'Incidents',
+    color: 'bg-brand-orange',
+  },
 ]
 
 const ADMIN_LINK: HubLink = {
   to: '/admin',
   title: 'Admin',
   description: 'Approve clubs, manage club admins, moderate reports.',
-  icon: ShieldCheckIcon,
+  tag: 'Admin',
+  color: 'bg-brand-yellow',
+}
+
+function todayLabel(): string {
+  return new Date().toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
 export function DashboardPage() {
@@ -39,17 +44,27 @@ export function DashboardPage() {
   const firstName = profile?.full_name.split(/\s+/)[0]
 
   return (
-    <Page title={`Welcome, ${firstName}`} description="What would you like to do today?">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {[...LINKS, ...(isAdmin ? [ADMIN_LINK] : [])].map(({ to, title, description, icon: Icon }) => (
-          <Link key={to} to={to} className="group rounded-4xl outline-none focus-visible:ring-3 focus-visible:ring-ring/30">
-            <Card className="h-full transition-colors group-hover:bg-muted/50">
-              <CardHeader>
-                <Icon className="mb-2 size-5 text-muted-foreground" />
-                <CardTitle>{title}</CardTitle>
-                <CardDescription>{description}</CardDescription>
-              </CardHeader>
-            </Card>
+    <Page
+      eyebrow={`${todayLabel()} · Main campus`}
+      title="Around campus now."
+      description={`Welcome back, ${firstName}. Where to?`}
+    >
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {[...LINKS, ...(isAdmin ? [ADMIN_LINK] : [])].map((link) => (
+          <Link
+            key={link.to}
+            to={link.to}
+            className="group flex flex-col overflow-hidden rounded-xl border-2 border-foreground bg-card shadow-hard-lg transition-[transform,box-shadow] outline-none hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard-xl focus-visible:ring-3 focus-visible:ring-ring"
+          >
+            <div className="flex items-center gap-2 border-b-2 border-foreground bg-background px-4 py-2.5">
+              <span className={cn('size-3 rounded-[3px] border-2 border-foreground', link.color)} />
+              <span className="text-eyebrow flex-1">{link.tag}</span>
+              <span className="text-lg leading-none">↗</span>
+            </div>
+            <div className="flex flex-1 flex-col gap-1.5 p-5 group-hover:bg-accent">
+              <div className="text-display text-3xl">{link.title}</div>
+              <p className="text-[15px] text-muted-foreground group-hover:text-accent-foreground">{link.description}</p>
+            </div>
           </Link>
         ))}
       </div>

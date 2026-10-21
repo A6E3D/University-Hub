@@ -26,9 +26,13 @@ export function AdminPage() {
   }
 
   return (
-    <Page title="Admin" description="Approve clubs, manage club admins and moderate incident reports.">
+    <Page
+      eyebrow="Admin · general admin controls"
+      title="Run the hub."
+      description="Approve clubs, manage club admins and moderate incident reports."
+    >
       <Tabs value={tab} onValueChange={handleTabChange}>
-        <TabsList className="mb-4">
+        <TabsList className="mb-2">
           <TabsTrigger value="clubs">Clubs</TabsTrigger>
           <TabsTrigger value="users">Users</TabsTrigger>
           <TabsTrigger value="incidents">Incidents</TabsTrigger>
