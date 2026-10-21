@@ -96,7 +96,7 @@ You only edit files you own. If you need a change in someone else's file, messag
 | **Abeed** | `models/club.py`, `routers/clubs.py`, `routers/admin_users.py`, `routers/map_pins.py`, `services/clubs.py`, `api_types/clubs.py`, `api_types/admin_users.py`, `api_types/map_pins.py`, `seed/clubs.py` | `features/clubs/**` **except** Harris's portfolio files below, `features/admin/clubs-tab.tsx`, `features/admin/users-tab.tsx`, `features/map/components/pin-placement-control.tsx` (+ any new files under `features/map/pin-placement/`) |
 | **Harris** | `routers/club_portfolio.py`, `api_types/club_portfolio.py`, `seed/portfolio.py` | `features/clubs/pages/club-portfolio-page.tsx`, `features/clubs/portfolio/**` |
 
-**Shared files** (frozen after P0; edits need a heads-up in the group chat): `backend_api.py`, `deps.py`, `models/__init__.py`, `models/base.py`, `seed/__main__.py`, `App.tsx`, `main.tsx`, `components/app-shell.tsx`, `providers/**`, `features/admin/admin-page.tsx`, `components/ui/**`, `package.json`, `pyproject.toml`, `CLAUDE.md`.
+**Shared files** (frozen after P0; edits need a heads-up in the group chat): `backend_api.py`, `deps.py`, `models/__init__.py`, `models/base.py`, `seed/__main__.py`, `App.tsx`, `main.tsx`, `index.css` (design tokens), `components/app-shell.tsx`, `components/page.tsx`, `components/logo.tsx`, `components/public-layout.tsx`, `providers/**`, `features/admin/admin-page.tsx`, `components/ui/**`, `package.json`, `pyproject.toml`, `CLAUDE.md`.
 
 ### 3.4 Rules that keep us conflict-free
 
@@ -305,15 +305,68 @@ Cross-links (each owner builds their own side of these, so nobody waits):
 
 ---
 
-## 6. Design conventions
+## 6. Design system
 
-- Use the existing shadcn setup (style `base-luma`, Tailwind v4, Montserrat, lime `--primary`) and the theme tokens in `index.css` (`bg-background`, `text-muted-foreground`, `bg-primary`…). **No hard-coded colours.** Everything must work in light and dark mode.
-- Every page renders inside `AppShell` (top nav with Events, Clubs, Map, Incidents, plus Admin for admins, and a user menu with sign-out). Page content goes in a `max-w-6xl mx-auto px-4 py-8` container. The page title is an `h1` with `text-2xl font-semibold`.
-- Every list has four states: **loading** (`Skeleton`), **empty** (the exact copy from the acceptance test, e.g. "No events found"), **error** (`text-destructive` and a Retry button), and data.
-- Use `sonner` toasts for success/failure of actions. Forms highlight invalid fields inline and keep the values already entered (AT-2.1A, AT-3.4).
-- Maps: Leaflet with OpenStreetMap tiles, always through `components/map/campus-map.tsx`, centred on the USask campus.
-- Keep pages mobile-friendly. Each person's pages should work at 375px width.
-- `[Design reference: paste the Claude design link / notes here.]` If we have a shared Claude design, every prompt below already says "follow docs/team-plan.md §6", so put the link here and everyone's Claude Code picks it up.
+**Source of truth:** the Claude Design project **"University Hub"**, `University Hub.dc.html` (https://claude.ai/design/p/43ac9cc1-68e9-47f9-8142-bd9ce02ddef6?file=University+Hub.dc.html). Open it before building any screen. It has five reference screens: **01 Map dashboard**, **02 Events table**, **03 Incidents table**, **04 New event form** and **05 Report incident form**. Screens it doesn't cover (clubs, portfolio, admin, my reports) use the same patterns below.
+
+The look is **neo-brutalist**: cream paper, 2px ink borders, hard offset shadows (no blur), loud flat accent colours, big uppercase Anton headlines, Archivo body and DM Mono labels. It's already wired into the skeleton (P0 + theme commits), so **build with the tokens and components below and never hard-code hex values.**
+
+### 6.1 Tokens (`frontend/src/index.css`)
+
+| Use | Class | Notes |
+|---|---|---|
+| Page background / surfaces | `bg-background` (cream), `bg-card` (paper), `bg-muted` | |
+| Text | `text-foreground` (ink), `text-muted-foreground` | |
+| Lines | `border-2 border-foreground` for structure, `border-b border-line` between rows | Borders are 2px, except badges (1.5px) and row dividers (1px) |
+| Hard shadows | `shadow-hard-sm` (2px), `shadow-hard` (3px), `shadow-hard-lg` (6px), `shadow-hard-xl` (8px) | Cards and panels use `-lg`; floating map controls use `shadow-hard` |
+| Radius | `rounded-sm` (4px, controls), `rounded-lg` (6px), `rounded-xl` (8px, cards/panels), `rounded-full` (pills) | |
+| Hover / selected | `bg-accent` (pale yellow row hover), `bg-brand-yellow` (selected, focus ring) | |
+| Type | `text-display` (Anton, uppercase), `text-eyebrow` (DM Mono 12px uppercase), `font-mono`, `font-sans` | Big numbers such as counts and "86 GOING" use `font-display` |
+| Inline links | `text-link` | Underlined, magenta on hover |
+
+**Colour = meaning.** Use these consistently everywhere:
+
+| Colour | Class | Means |
+|---|---|---|
+| Pink | `bg-brand-pink` | Events / upcoming |
+| Mint | `bg-brand-mint` | Live now / success / low priority |
+| Orange | `bg-brand-orange` | Incidents |
+| Yellow | `bg-brand-yellow` | Selected / medium priority / admin |
+| Red | `bg-brand-red` | High priority |
+| Lavender | `bg-brand-lavender` | Clubs / neutral info / default table header |
+
+Text on any `bg-brand-*` colour is always `text-ink`, which stays dark in dark mode. Dark mode is an automatic inversion of the semantic tokens, so check your page in both (theme switch in the account menu).
+
+### 6.2 Components (already restyled in `components/ui/`)
+
+- **Buttons** (`Button`): `default` is the ink CTA, mono uppercase. CTAs end with a `↗` glyph (`<span className="text-lg leading-none">↗</span>`) and often use `className="w-full justify-between"`. `secondary` is yellow and `outline` is paper. `ghost`/`link` are for nav and inline actions.
+- **Status pills** (`Badge`): variants `mint` / `pink` / `orange` / `yellow` / `red` / `lavender` per the colour table, e.g. `<Badge variant="mint">Live now</Badge>`, `<Badge variant="red">High priority</Badge>`.
+- **Filter pills** (`ToggleGroup` + `ToggleGroupItem`): pills that fill ink when pressed, with an optional mono count, e.g. `All 8 · Live now 3 · Today 5`.
+- **Segmented choice** (Low / Medium / High, durations): a `ToggleGroup` with `spacing={0}`. For priority, colour the selected segment by meaning (red / yellow / mint).
+- **Fields**: `Label` (mono uppercase) above `Input` / `Textarea` / `Select`, all cream-filled with an ink border. Choice chips (categories) are `Toggle` pills.
+- **Toggle row**: a bordered row with a bold title, a muted sub-line and a `Switch` on the right (the design's "Open to all students" / "Report anonymously").
+- **Tables** (`Table`): already wrapped in a paper card with a lavender header band. Override the header colour per feature with `<TableHeader className="bg-brand-pink">` (events: lavender or pink, incidents: orange, clubs: lavender). Rows hover pale yellow; the last cell is a `↗`; counts render in `font-display text-[22px]`.
+- **Cards, dialogs, sheets, menus, popovers**: paper, 2px ink border, hard shadow, Anton titles. Already styled, so just use them.
+- **Toasts**: `toast.success()` / `toast.error()` from `sonner`.
+
+### 6.3 Patterns from the reference screens
+
+- **Page header**: `<Page eyebrow="Events · clubs + campus activities" title="What's on campus." actions={filterPills}>`. Headlines are short, punchy and end with a period ("Spot it. Report it. Track it.", "Put it on the map.", "Something broken?").
+- **Form page** (screens 04/05): one big card (`rounded-xl border-2 shadow-hard-lg`). Fields go in a `grid gap-x-5 gap-y-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))]`, with full-width fields spanning `col-span-full`. The form ends in a **coloured footer strip** (`border-t-2 bg-brand-pink` for events, `bg-brand-orange` for incidents, `bg-brand-lavender` for clubs). The strip holds a mono status message on the left ("Shows on the map + Events tab instantly", or the validation error) and the ink submit button on the right.
+- **Data table page** (screens 02/03): page header with filter pills (with counts) on the right, then the `Table`.
+- **Stat strip**: a 3-cell bordered grid. Each cell has a brand colour, a big `font-display` number and a mono label ("3 LIVE NOW · 5 UPCOMING · 4 OPEN ISSUES").
+- **Detail panel** (map sidebar / incident card): a coloured top strip with a mono "← All activity" back button and the type, then status pills, an Anton title, and a 2-column key/value grid (mono label like "WHEN", bold value). Then the description, a big display count ("86 GOING") and full-width CTA buttons with `↗`.
+- **Map** (screen 01, `CampusMap` is already greyscale with an ink zoom control):
+  - **Layout**: a 390px paper sidebar on the left with the list or detail panel. Below 860px it stacks under the map.
+  - **Overlays**: filter pills top-left over the map (`shadow-hard`), a legend card top-right, big action buttons bottom-centre.
+  - **Pins** are `L.divIcon` with `className: 'uh-marker'`:
+    - Events: 26px circles, mint if live and pink if upcoming.
+    - Incidents: 26px rounded squares in orange, grey once resolved.
+    - All pins have a 2px ink border, a `2px 2px 0` ink shadow and a mono glyph (`E`, `A`, `!`).
+    - Selected: 36px, yellow, with the `uh-pulse` ring animation (defined in `index.css`).
+- **Empty / placeholder**: mono uppercase message ("No events match"), but **use the exact copy from the acceptance test where one exists**. Missing images get the hatched placeholder (`bg-[repeating-linear-gradient(135deg,var(--background)_0_10px,var(--muted)_10px_20px)]` + mono "event photo").
+- **States**: every list has loading (`Skeleton`), empty, error (mono `text-destructive` + Retry) and data. Forms highlight invalid fields inline and keep entered values (AT-2.1A, AT-3.4).
+- **Responsive**: every page must work at 375px. Tables scroll horizontally inside their card (they already do).
 
 ---
 
@@ -346,7 +399,9 @@ How to use them: open Claude Code in the repo root on your own branch and paste 
 
 ### 8.1 Mir Shabab Hasnat: Incidents (E2A, full) + Phase 0 + roles (#26)
 
-#### P0: Foundation (run first, merge before anyone branches)
+#### P0: Foundation (run first, merge before anyone branches) ✅ done
+
+Already implemented and committed on `work`, together with the design system from §6. Kept here for reference.
 
 ```text
 Implement "Phase 0" from docs/team-plan.md. This creates every shared file and contract so the four of us can work in parallel without touching each other's files. Read docs/team-plan.md fully first, then CLAUDE.md and the existing backend/frontend code.
@@ -383,6 +438,8 @@ Backend (routers/incidents.py, services/incidents.py, api_types/incidents.py): G
 
 Frontend (features/incidents/): pages/report-incident-page.tsx at /incidents/report. The form has date + time (default now), category Select, severity ToggleGroup Low/Medium/High, description Textarea with a character counter, a location picker (components/location-picker.tsx using <CampusMap>; clicking drops/moves a marker; an optional building Select from GET /buildings that recentres the map and, when picked first, places the marker at the building), optional location notes, and an "Anonymous" checkbox. On submit with missing location/category/severity: don't send, highlight each missing field with a message under it, and keep the other values. On success: a confirmation card with the reference number and links to "My reports" and "Report another". pages/my-reports-page.tsx at /incidents/mine lists the caller's reports (reference, category, severity, moderation status badge Pending/Approved, occurred_at) with an empty state of "You haven't reported anything yet".
 
+Design (§6): build the form as reference screen **05 Report incident form**. Use the eyebrow "Report an incident" and title "Something broken?", one big card, and category as choice-chip `Toggle` pills ("Category · routes it to the right department"). Severity is the segmented Low/Medium/High control coloured mint/yellow/red, "Report anonymously" is a toggle row, and the orange footer strip holds the status message and the "Submit report ↗" button. The location picker sits inside the card as a bordered map tile. My reports follows screen **03 Incidents table** (orange table header, priority pills, status, ↗).
+
 Acceptance tests to satisfy: AT-2.1A (positive and negative case).
 
 Follow CLAUDE.md and docs/team-plan.md (ownership §3.3, rules §3.4, schema §4, contracts §5, design §6). Only create or edit files I own per §3.3. If something requires changing a shared file or another owner's file, stop and tell me instead of doing it. Don't add npm/poetry dependencies. When done: run npm run build and npm run lint in frontend/, make sure the backend starts, and give me a checklist for manually verifying each acceptance test via the UI and http://localhost:8000/docs.
@@ -397,6 +454,8 @@ Backend: GET /incidents/heatmap with optional category_id, severity, from, to (i
 
 Frontend: features/incidents/pages/heat-map-page.tsx at /incidents/map. A full-width <CampusMap> with a heat layer (components/heat-layer.tsx using leaflet.heat via react-leaflet's useMap, updating when the points change). A filter bar (Sheet on mobile, side panel on desktop) with category Select ("All categories"), severity ToggleGroup (All/Low/Medium/High), a date range with presets (Last 7 days, Last 30 days, Custom with Calendar), Apply and Clear filters buttons. Show "N matching incidents". When count is 0, show an overlay card "No incidents match these filters" on top of the map, which stays rendered and not broken. Clear restores the unfiltered view. Keep the filters in the URL query string so the view is shareable.
 
+Design (§6): use the reference screen **01 Map dashboard** layout. The 390px paper sidebar holds the filters, the "N matching incidents" stat strip and (in S3/S4) the incident card. Severity filter pills overlay the map top-left with `shadow-hard`, and a legend card sits top-right. Heat gradient: mint → yellow → orange → red.
+
 Acceptance tests: AT-2.2A (main and edge case).
 
 Follow CLAUDE.md and docs/team-plan.md (ownership §3.3, rules §3.4, schema §4, contracts §5, design §6). Only create or edit files I own per §3.3. If something requires changing a shared file or another owner's file, stop and tell me instead of doing it. Don't add npm/poetry dependencies. When done: run npm run build and npm run lint in frontend/, make sure the backend starts, and give me a checklist for manually verifying each acceptance test via the UI and http://localhost:8000/docs.
@@ -409,7 +468,7 @@ Implement the "View and vote on an incident" and "Admin reviews form reports" pa
 
 Backend: GET /incidents/{id} (never expose reporter identity), PUT /incidents/{id}/vote ({value: 1|-1|0}; upsert/delete the caller's row in incident_votes, then recalculate severity with the rule in §4 and save it, all in one transaction) → {score, my_vote, severity}. Admin router: GET /admin/incidents?moderation_status=pending (newest first, reporter full_name or "Anonymous"), POST /admin/incidents/{id}/approve, DELETE /admin/incidents/{id}. All admin routes use require_admin.
 
-Frontend: on the heat map page, also render small clickable circle markers for each point (toggleable "Show pins" switch, on by default at zoom ≥ 17). Clicking one opens an incident card (Sheet on mobile, floating Card on desktop) showing category, current severity badge (with "originally <reported_severity>" if it changed), occurred_at, building/location, description, and upvote/downvote buttons with the score. Voting is optimistic and rolls back with a toast on error. Re-fetch the heatmap after a vote changes severity. Implement features/admin/incidents-tab.tsx: a table of pending reports (reference, category, severity, reporter, submitted at). A row opens a Dialog with the full details and a small read-only map. Approve (removes the row, toast "Report approved — now visible on the heat map") and Delete (AlertDialog confirm). Empty state "No reports waiting for review".
+Frontend: on the heat map page, also render small clickable circle markers for each point (toggleable "Show pins" switch, on by default at zoom ≥ 17). Clicking one opens an incident card in the sidebar, as the design's incident detail panel (orange strip with "← All incidents", priority + category pills, Anton title, REPORTED / REPORTS key-value grid, "Status tracker" box), showing category, current severity badge (with "originally <reported_severity>" if it changed), occurred_at, building/location, description, and upvote/downvote as full-width CTA buttons with the score in `font-display` (the design's "I see this too ↗" button style). Voting is optimistic and rolls back with a toast on error. Re-fetch the heatmap after a vote changes severity. Implement features/admin/incidents-tab.tsx: a table of pending reports (reference, category, severity, reporter, submitted at). A row opens a Dialog with the full details and a small read-only map. Approve (removes the row, toast "Report approved — now visible on the heat map") and Delete (AlertDialog confirm). Empty state "No reports waiting for review".
 
 Follow CLAUDE.md and docs/team-plan.md (ownership §3.3, rules §3.4, schema §4, contracts §5, design §6). Only create or edit files I own per §3.3. If something requires changing a shared file or another owner's file, stop and tell me instead of doing it. Don't add npm/poetry dependencies. When done: run npm run build and npm run lint in frontend/, make sure the backend starts, and give me a checklist for manually verifying each acceptance test via the UI and http://localhost:8000/docs.
 ```
@@ -458,8 +517,8 @@ Follow CLAUDE.md and docs/team-plan.md (ownership §3.3, rules §3.4, schema §4
 Implement US-1.1A "Browse upcoming events" (issue #14) in frontend/src/features/events/, using my backend from B1.
 
 - features/events/api.ts: typed functions for every events endpoint, using the shared httpClient.
-- pages/events-page.tsx (/events): a responsive grid of EventCards (1/2/3 columns). Each card has a poster (16:9, object-cover) or a placeholder (a neutral gradient using theme tokens and a calendar icon, never a broken image; also fall back on img onError), title, date/time formatted like "Thu, Oct 23 · 6:00–8:00 PM", location, a "Free" or "$12.00" badge, attendee count ("14 attending"), a club name linking to /clubs/:id, and a "Happening now" badge when is_happening_now. The whole card links to /events/:id. Loading skeletons, an error state with Retry, and an empty state of "No upcoming events".
-- pages/event-detail-page.tsx (/events/:id): a large poster/placeholder, title, the "Happening now" badge, club, date/time, location + building, cost, attendee count, description, a "Free food provided" row only if free_food, and a "What to bring: …" row only if what_to_bring is set (hide empty fields entirely, per AT-1.1A). A "View on map" button links to /map?event=:id when coordinates exist. A 404 shows "Event not found" with a back link. Club admins (can_manage) see Edit / Publish / Cancel buttons that link to or are wired in B4 (render them, but they can be simple links for now).
+- pages/events-page.tsx (/events): follow reference screen **02 Events table** (§6). Use the eyebrow "Events · clubs + campus activities" and title "What's on campus.", then a `Table` with columns Event / Host / Where / When / Cost / Status / Going / ↗. Rows hover yellow and open /events/:id, and the Going count is `font-display`. To satisfy AT-1.1A the Event cell starts with a small poster thumbnail (40×40, object-cover) or the hatched placeholder (never a broken image; also fall back on img onError). Each row shows the title, date/time formatted like "Thu, Oct 23 · 6:00–8:00 PM", location, a "Free" or "$12.00" badge, attendee count ("14 attending"), a club name linking to /clubs/:id, and a mint "Happening now" status pill when is_happening_now (otherwise a paper "Upcoming" pill). The whole row links to /events/:id. On narrow screens the table scrolls horizontally inside its card. Loading skeletons, an error state with Retry, and an empty state of "No upcoming events".
+- pages/event-detail-page.tsx (/events/:id): laid out like the design's event detail panel, but full page. It has a large poster or the hatched "event photo" placeholder, status pills, the Anton title with "Hosted by <club>", and a WHEN / TIME / WHERE / ROOM key-value grid. Below that come the description, "<n> GOING" in `font-display`, and full-width CTA buttons with ↗. Content: the "Happening now" badge, club, date/time, location + building, cost, attendee count, description, a "Free food provided" row only if free_food, and a "What to bring: …" row only if what_to_bring is set (hide empty fields entirely, per AT-1.1A). A "View on map" button links to /map?event=:id when coordinates exist. A 404 shows "Event not found" with a back link. Club admins (can_manage) see Edit / Publish / Cancel buttons that link to or are wired in B4 (render them, but they can be simple links for now).
 
 Acceptance tests: AT-1.1A (all four bullets).
 
@@ -471,7 +530,7 @@ Follow CLAUDE.md and docs/team-plan.md (ownership §3.3, rules §3.4, schema §4
 ```text
 Implement US-1.2A "Filter events by free or paid" (issue #15) on /events, plus the "Search events by name" use case from the E1 use case diagram.
 
-- A ToggleGroup "All / Free / Paid" above the grid and a search Input (debounced 300ms) that calls GET /events?cost=…&q=…. Store both in the URL query string (?cost=free&q=resume) so refresh/back keeps them.
+- Filter pills (ToggleGroup, §6.2) "All / Free / Paid" with mono counts in the Page header's actions slot, as in screen 02. Add a search Input above the table (debounced 300ms) that calls GET /events?cost=…&q=…. Store both in the URL query string (?cost=free&q=resume) so refresh/back keeps them.
 - Show a result count ("3 events"). When nothing matches, show the empty state with the exact text "No event found" and a "Clear filters" button. "All" with an empty search shows every upcoming event.
 - Make sure the backend filter is exact: free means cost == 0, paid means cost > 0.
 
@@ -486,7 +545,7 @@ Follow CLAUDE.md and docs/team-plan.md (ownership §3.3, rules §3.4, schema §4
 Implement the "Admin controls (event management)" part of the E1 use case diagram and the "Admin creates and publishes an event" part of the E1 sequence diagram, for club admins and general admins.
 
 - pages/manage-events-page.tsx (/events/manage): only for profile.is_club_admin or admins (otherwise a friendly "Only club admins can manage events" message). A table of GET /events/managed rows with status badges (Draft / Published / Cancelled) and Edit / Publish / Cancel actions (Cancel uses an AlertDialog). A "New event" button. Empty state "You haven't created any events yet".
-- components/event-form.tsx, shared by pages/new-event-page.tsx (/events/new) and pages/edit-event-page.tsx (/events/:id/edit): club Select (from /events/hostable-clubs; if empty, explain that a general admin has to approve your club and make you a club admin), title, description, start/end date+time, cost (number, 0 = free, with a "Free event" checkbox that sets 0), poster URL with a live preview/placeholder, free food checkbox, what to bring, location text, and a building Select from GET /buildings. Client-side validation mirrors the backend. Map 422 responses onto the matching fields and keep the entered values ("Highlight missing fields"). "Save as draft" and "Save and publish" buttons. After saving, toast and navigate to /events/manage.
+- components/event-form.tsx, shared by pages/new-event-page.tsx (/events/new) and pages/edit-event-page.tsx (/events/:id/edit). Build it as reference screen **04 New event form**: eyebrow "New event", title "Put it on the map.", one big card with the auto-fit field grid, the "Free event" and "Free food" options as toggle rows, and the pink footer strip. The strip shows "Shows on the map + Events tab once published" (or the validation error) plus the Save as draft (outline) and "Publish to map ↗" (default) buttons. Fields: club Select (from /events/hostable-clubs; if empty, explain that a general admin has to approve your club and make you a club admin), title, description, start/end date+time, cost (number, 0 = free, with a "Free event" checkbox that sets 0), poster URL with a live preview/placeholder, free food checkbox, what to bring, location text, and a building Select from GET /buildings. Client-side validation mirrors the backend. Map 422 responses onto the matching fields and keep the entered values ("Highlight missing fields"). After saving, toast and navigate to /events/manage.
 - Wire the Edit / Publish / Cancel buttons on the event detail page from B2.
 - Note in the UI that the pin location can be fine-tuned on the Campus Map (link to /map). Abeed owns the pin-placement tool.
 
@@ -510,9 +569,9 @@ Follow CLAUDE.md and docs/team-plan.md (ownership §3.3, rules §3.4, schema §4
 Implement US-4.1A "Campus Map" (issue #11) at /map (features/map/pages/campus-map-page.tsx), using the shared <CampusMap> from components/map/campus-map.tsx (which I now own).
 
 - features/map/api.ts with a typed call for GET /map/events.
-- A full-height map (calc(100vh - nav)) showing every event from GET /map/events as a pin. Use a custom divIcon styled with theme tokens; "Happening now" pins get a pulsing ring and free events a small "Free" marker. When several events share a building, offset them slightly or show a count badge so none are hidden.
-- A collapsible list panel (left on desktop, bottom Sheet on mobile) listing the same events, sorted by start time. Hovering or clicking a list row highlights or focuses the pin.
-- Date filter chips above the map: a ToggleGroup "Today / This week / All upcoming" that maps to the from/to query params of GET /map/events (default All).
+- Follow reference screen **01 Map dashboard** (§6.3). A full-height layout (calc(100svh - 4rem)) with the 390px paper sidebar on the left and the map filling the rest; below 860px the sidebar stacks under the map. Every event from GET /map/events is a pin per §6.3: mint circle if is_happening_now, pink if upcoming, yellow + `uh-pulse` when selected, glyph "E". Add a legend card top-right. When several events share a building, offset them slightly or show a count badge so none are hidden.
+- The sidebar starts with the date eyebrow, the title "Around campus now." and a stat strip (Live now in mint, Upcoming in pink). Then come grouped sections "Happening now" / "Upcoming events", each with a coloured square, a mono title and a count. Rows have a glyph tile, bold title, muted "building · club" sub-line and a time pill. Hovering a row grows its pin, and clicking one selects it.
+- Date filter pills overlaid on the map top-left (`shadow-hard`, as in the design): a ToggleGroup "Today / This week / All upcoming" that maps to the from/to query params of GET /map/events (default All).
 - Keep rendering Abeed's <PinPlacementControl moveEventId={null} onDone={...}/> inside <CampusMap> as in the P0 placeholder, and don't edit its file. It's a stub until Abeed fills it in.
 - When there are no events, show an overlay card "No events available" while the map still renders.
 - Loading and error states per §6.
@@ -527,7 +586,7 @@ Follow CLAUDE.md and docs/team-plan.md (ownership §3.3, rules §3.4, schema §4
 ```text
 Implement US-4.2A "Interactable event pins" (issue #12) on /map.
 
-- Clicking a pin (or a list row) opens a side panel "like a tab" (right side on desktop, a Sheet from the bottom on mobile) with the event title, club, date/time, a "Happening now" badge, location/building, a Free or cost badge, the description (clamped with "Show more"), and a "View details" button linking to /events/:id. Closing it deselects the pin. The selected pin is visually highlighted.
+- Clicking a pin (or a list row) switches the sidebar into the design's **detail panel** (§6.3), which works like a tab. It has a mint/pink strip with "← All activity" and the type, status pills, the Anton title, "Hosted by", and the WHEN / TIME / WHERE key-value grid. It shows the event title, club, date/time, a "Happening now" badge, location/building, a Free or cost badge, the description (clamped with "Show more"), and a full-width "View details ↗" button linking to /events/:id. "← All activity" deselects the pin and returns to the list. The selected pin is visually highlighted.
 - When pin.can_manage is true, show a "Move pin" button in the panel. It sets state that's passed as moveEventId to Abeed's <PinPlacementControl>. In onDone, clear that state and re-fetch the pins if saved is true. Don't edit pin-placement-control.tsx.
 - Support deep links: /map?event=<id> flies to that pin and opens its panel (my event detail page links here). If the id isn't on the map, show a toast "This event has no map location yet".
 - A Refresh button (top-right map control) re-fetches pins with a spinner, keeping the selection if the event still exists. This covers the AT-4.2 edge case. Also re-fetch automatically when the window regains focus.
@@ -580,6 +639,8 @@ Implement the user-facing side of US-3.4 (issue #23) in frontend/src/features/cl
 - pages/my-club-requests-page.tsx (/clubs/requests): your requests with Pending / Approved / Rejected badges and the rejection reason. Approved ones link to the portfolio.
 - pages/clubs-page.tsx (/clubs): the directory of approved clubs (cards: name, category badge, short description, member and executive counts) with search and category filter, a "Request a new club" button, and an empty state "No clubs yet".
 
+Design (§6): the design has no clubs screens, so reuse its patterns with **lavender** as the clubs colour. The new-club form is built like screen 04: eyebrow "Clubs · request a new club", title "Start something.", the big card, category as choice-chip Toggle pills, the executives repeater as bordered rows, and a lavender footer strip with "Submit for approval ↗". The directory is a `Page` with category filter pills and a `Table` (lavender header, member/executive counts in `font-display`, ↗). Requests use status pills: Pending = yellow, Approved = mint, Rejected = red.
+
 Acceptance tests: AT-3.4 (main and negative case). "Ratified by the Union" in our system means approved by a general admin (A3).
 
 Follow CLAUDE.md and docs/team-plan.md (ownership §3.3, rules §3.4, schema §4, contracts §5, design §6). Only create or edit files I own per §3.3. If something requires changing a shared file or another owner's file, stop and tell me instead of doing it. Don't add npm/poetry dependencies. When done: run npm run build and npm run lint in frontend/, make sure the backend starts, and give me a checklist for manually verifying each acceptance test via the UI and http://localhost:8000/docs.
@@ -592,6 +653,7 @@ Implement the General Admin UI: the "Club Approval UI" component from our compon
 
 - clubs-tab.tsx: a status filter (Pending default / Approved / Rejected) and a table of requests (name, category, requested by, executives count, submitted at). A row opens a Dialog with the full request, including the executive list with emails and titles. Approve: confirm, then toast. The dialog then shows a hint "Make the founding executives club admins in the Users tab so they can create events" with a button that switches to the Users tab pre-filtered by the requester's email. Reject requires a reason in a Textarea. Empty state "No pending club requests".
 - users-tab.tsx: debounced search, then a table (name, email, role badge, "Executive of" list, and a "Club admin" Switch that calls PATCH /admin/users/{id}). Optimistic update with rollback and a toast. Your own row's switch is disabled with a tooltip. Read an optional initial search value from the URL (?tab=users&q=) so the hint above works.
+- Design (§6): both tabs are `Table`s with a lavender header, status pills (Pending = yellow, Approved = mint, Rejected = red), and dialogs built like the design's detail panel (key-value grid, full-width CTAs: "Approve ↗" default, "Reject" destructive).
 
 Follow CLAUDE.md and docs/team-plan.md (ownership §3.3, rules §3.4, schema §4, contracts §5, design §6). Only create or edit files I own per §3.3. If something requires changing a shared file or another owner's file, stop and tell me instead of doing it. Don't add npm/poetry dependencies. When done: run npm run build and npm run lint in frontend/, make sure the backend starts, and give me a checklist for manually verifying each flow via the UI and http://localhost:8000/docs.
 ```
@@ -608,6 +670,7 @@ Backend (routers/map_pins.py, api_types/map_pins.py; already registered in backe
 Frontend: implement features/map/components/pin-placement-control.tsx with exactly the frozen props { moveEventId: number | null, onDone: (saved: boolean) => void }. It's rendered inside <CampusMap>, so it can use react-leaflet's useMap / useMapEvents. Put any helpers under features/map/pin-placement/.
 - For profile.is_club_admin or admins only (useProfile()), render a "Place a pin" map button (a Leaflet control or an absolutely positioned Button). It opens a picker of GET /map/events/placeable (title, status, "No pin yet" badge; note that drafts appear on the public map only once published).
 - Choosing an event, or receiving a non-null moveEventId, enters placement mode: a banner "Click on the map to place <title>", a draggable marker (starting at the current location if there is one), an optional building Select (GET /buildings) that snaps the marker, and Save / Cancel. Save calls PATCH, toasts and calls onDone(true). Cancel calls onDone(false). A 422 shows "That location is outside campus" and stays in placement mode.
+- Design (§6): the draggable placement marker is the design's "draft pin". It's a 40px pink circle with a 2.5px ink border, a `3px 3px 0` ink shadow and an Anton "+", on a short ink stem, as an `L.divIcon` with `className: 'uh-marker'`. The placement banner is a pink strip ("Click on the map to place <title>") with a × button, like the design's quick-post panel.
 - To test before Borhan's map page exists: the P0 /map placeholder already renders the slot. Otherwise use a temporary scratch route that you don't commit.
 
 Follow CLAUDE.md and docs/team-plan.md (ownership §3.3, rules §3.4, schema §4, contracts §5, design §6). Only create or edit files I own per §3.3. If something requires changing a shared file or another owner's file, stop and tell me instead of doing it. Don't add npm/poetry dependencies. When done: run npm run build and npm run lint in frontend/, make sure the backend starts, and give me a checklist for manually verifying each flow via the UI and http://localhost:8000/docs.
@@ -644,6 +707,8 @@ Layout:
 - Pending or rejected clubs (only visible to the requester and admins) show a status banner.
 - A 404 shows "Club not found" with a link back to /clubs.
 - Loading skeletons and an error state with Retry, per §6. It must look right on mobile (375px).
+
+Design (§6): use clubs **lavender**. Show a lavender strip with the category and "Ratified <date>", the Anton club name as the `Page` title, and a stat strip (Executives in lavender, Members in mint, Past events in pink, with big `font-display` numbers and mono labels). The executives section is a bordered card with yellow initial avatars and the title in mono. Events lists are bordered cards with soft row dividers, pink glyph tiles for upcoming events and grey ones for past events, and ↗ on each row.
 
 Acceptance tests: AT-3.6 (main and edge case).
 
