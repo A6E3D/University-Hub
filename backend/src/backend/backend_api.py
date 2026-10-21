@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.api_types import HealthResponse
 from backend.db_helper import Settings, get_db, get_engine, get_settings
 from backend.models import Base, app_tables
-from backend.routers import users
+from backend.routers import buildings, users
 
 
 @asynccontextmanager
@@ -38,6 +38,7 @@ app.add_middleware(
 )
 
 app.include_router(users.router)
+app.include_router(buildings.router)
 
 
 @app.get("/health", response_model=HealthResponse)
