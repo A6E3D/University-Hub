@@ -18,6 +18,7 @@ import { NewEventPage } from '@/features/events/pages/new-event-page'
 import { HeatMapPage } from '@/features/incidents/pages/heat-map-page'
 import { MyReportsPage } from '@/features/incidents/pages/my-reports-page'
 import { ReportIncidentPage } from '@/features/incidents/pages/report-incident-page'
+import { CampusMapPage } from '@/features/map/pages/campus-map-page'
 import { DashboardPage } from '@/pages/dashboard-page'
 import { LandingPage } from '@/pages/landing-page'
 import { OnboardingPage } from '@/pages/onboarding-page'
@@ -47,6 +48,9 @@ function App() {
             <Route path="/clubs/new" element={<NewClubPage />} />
             <Route path="/clubs/requests" element={<MyClubRequestsPage />} />
             <Route path="/clubs/:id" element={<ClubPortfolioPage />} />
+
+            {/* Campus map - Borhan; pin placement slot - Abeed */}
+            <Route path="/map" element={<CampusMapPage />} />
 
             {/* Incidents - Shabab */}
             <Route path="/incidents/report" element={<ReportIncidentPage />} />
