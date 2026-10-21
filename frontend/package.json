@@ -11,7 +11,6 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
-    "@fontsource-variable/montserrat": "^5.3.0",
     "@supabase/supabase-js": "^2.116.0",
     "@tailwindcss/vite": "^4.3.3",
     "axios": "^1.20.0",
