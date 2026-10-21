@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom'
 import './index.css'
 import { ProtectedRoute } from '@/components/protected-route'
+import { RequireProfile } from '@/components/require-profile'
 import { DashboardPage } from '@/pages/dashboard-page'
 import { LandingPage } from '@/pages/landing-page'
 import { OnboardingPage } from '@/pages/onboarding-page'
@@ -12,8 +13,10 @@ function App() {
       <Route path="/" element={<LandingPage />} />
       <Route path="/sign-in" element={<SignInPage />} />
       <Route element={<ProtectedRoute />}>
-        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/onboarding" element={<OnboardingPage />} />
+        <Route element={<RequireProfile />}>
+          <Route path="/dashboard" element={<DashboardPage />} />
+        </Route>
       </Route>
     </Routes>
   )

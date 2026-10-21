@@ -1,11 +1,13 @@
 import { type FormEvent, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import httpClient from '@/http-client'
+import { useProfile } from '@/providers/profile-provider'
 
 export function OnboardingPage() {
   const navigate = useNavigate()
+  const { profile, refresh } = useProfile()
   const [fullName, setFullName] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -17,12 +19,15 @@ export function OnboardingPage() {
 
     try {
       await httpClient.post('/users/me', { full_name: fullName })
+      await refresh()
       navigate('/dashboard', { replace: true })
     } catch {
       setError('Could not save your profile. Please try again.')
       setSubmitting(false)
     }
   }
+
+  if (profile) return <Navigate to="/dashboard" replace />
 
   return (
     <div className="flex min-h-screen items-center justify-center">
