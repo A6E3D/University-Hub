@@ -1,0 +1,72 @@
+// Owner: Muhammad Abeed Hassan. Contract from docs/team-plan.md §5.3 - only
+// ever add fields, never rename/remove.
+
+export type ClubStatus = 'pending' | 'approved' | 'rejected'
+
+export type ClubCategory =
+  | 'Academic'
+  | 'Cultural'
+  | 'Sports'
+  | 'Arts'
+  | 'Technology'
+  | 'Social'
+  | 'Volunteer'
+  | 'Other'
+
+/** POST /clubs */
+export type ClubRequestCreate = {
+  name: string
+  description: string
+  category: ClubCategory
+  executives: { email: string; title: string }[]
+}
+
+/** GET /clubs */
+export type ClubSummary = {
+  id: number
+  name: string
+  category: ClubCategory
+  description: string
+  member_count: number
+  executive_count: number
+}
+
+/** GET /clubs/requests/mine, GET /admin/clubs */
+export type ClubRequest = {
+  id: number
+  name: string
+  category: ClubCategory
+  description: string
+  status: ClubStatus
+  rejection_reason: string | null
+  requested_by: { id: string; full_name: string; email: string }
+  executives: { user_id: string; full_name: string; email: string; title: string | null }[]
+  created_at: string
+}
+
+export type ClubEventRef = { id: number; title: string; start_time: string }
+
+/** GET /clubs/{id} - owner of the endpoint and page: Harris Massroor. */
+export type ClubPortfolio = {
+  id: number
+  name: string
+  description: string
+  category: ClubCategory
+  status: ClubStatus
+  ratified_on: string | null
+  executives: { user_id: string; full_name: string; title: string | null }[]
+  member_count: number
+  upcoming_events: ClubEventRef[]
+  /** Newest first. */
+  past_events: ClubEventRef[]
+}
+
+/** GET /admin/users */
+export type AdminUser = {
+  id: string
+  email: string
+  full_name: string
+  role: 'user' | 'admin'
+  is_club_admin: boolean
+  executive_of: string[]
+}
