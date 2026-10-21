@@ -9,7 +9,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.api_types import HealthResponse
 from backend.db_helper import Settings, get_db, get_engine, get_settings
 from backend.models import Base, app_tables
-from backend.routers import buildings, users
+from backend.routers import (
+    admin_users,
+    buildings,
+    club_portfolio,
+    clubs,
+    events,
+    incidents,
+    map,
+    map_pins,
+    users,
+)
 
 
 @asynccontextmanager
@@ -39,6 +49,17 @@ app.add_middleware(
 
 app.include_router(users.router)
 app.include_router(buildings.router)
+app.include_router(events.router)
+app.include_router(map.router)
+app.include_router(map_pins.router)
+# clubs before club_portfolio, so `/clubs/requests/mine` is matched before
+# the portfolio's `/clubs/{club_id}`.
+app.include_router(clubs.router)
+app.include_router(club_portfolio.router)
+app.include_router(clubs.admin_router)
+app.include_router(admin_users.router)
+app.include_router(incidents.router)
+app.include_router(incidents.admin_router)
 
 
 @app.get("/health", response_model=HealthResponse)
