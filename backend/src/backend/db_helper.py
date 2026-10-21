@@ -18,9 +18,17 @@ class Settings(BaseSettings):
     # projects that haven't migrated to asymmetric JWT signing keys yet.
     supabase_jwt_secret: str | None = None
 
+    # Comma-separated emails that become general admins (role='admin') when
+    # their profile is created or next loaded - how the first admin exists.
+    admin_emails: str = ""
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def admin_emails_list(self) -> list[str]:
+        return [email.strip().lower() for email in self.admin_emails.split(",") if email.strip()]
 
 
 @lru_cache
