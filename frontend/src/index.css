@@ -180,6 +180,16 @@
   letter-spacing: 0.05em;
 }
 
+/* Inline text link: underlined ink, magenta on hover. Opt-in, so nav and
+ * card links stay unstyled. */
+@utility text-link {
+  text-decoration-line: underline;
+  text-underline-offset: 2px;
+  &:hover {
+    color: var(--brand-magenta);
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -190,9 +200,6 @@
   }
   body {
     @apply bg-background text-foreground;
-  }
-  a:not([data-slot]) {
-    @apply underline underline-offset-2 hover:text-brand-magenta;
   }
   ::placeholder {
     color: var(--muted-foreground);

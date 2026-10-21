@@ -1,4 +1,5 @@
 import { Navigate, Outlet } from 'react-router-dom'
+import { FullPageMessage } from '@/components/full-page-message'
 import { useAuth } from '@/providers/auth-provider'
 
 export function ProtectedRoute() {
@@ -7,11 +8,7 @@ export function ProtectedRoute() {
   console.log('[protected-route]', { loading, hasSession: !!session })
 
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p className="text-sm text-muted-foreground">Loading...</p>
-      </div>
-    )
+    return <FullPageMessage>Loading...</FullPageMessage>
   }
 
   if (!session) {

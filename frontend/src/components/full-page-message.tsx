@@ -9,15 +9,8 @@ export function FullPageMessage({
   tone?: 'muted' | 'error'
 }) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-3 px-4 text-center">
-      <div
-        className={cn(
-          'text-sm',
-          tone === 'error' ? 'text-destructive' : 'text-muted-foreground',
-        )}
-      >
-        {children}
-      </div>
+    <div className="flex min-h-svh flex-col items-center justify-center gap-3 bg-background px-4 text-center">
+      <div className={cn('text-eyebrow text-[13px]', tone === 'error' && 'text-destructive')}>{children}</div>
     </div>
   )
 }
