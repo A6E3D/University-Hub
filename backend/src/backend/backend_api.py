@@ -9,14 +9,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.api_types import HealthResponse, UserCreate, UserOut
 from backend.auth import AuthenticatedUser, get_current_user
 from backend.db_helper import Settings, get_db, get_engine, get_settings
-from backend.models import Base, User
+from backend.models import Base, User, app_tables
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
     engine = get_engine()
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all, tables=[User.__table__])
+        # An explicit table list rather than a blanket create_all(), so the
+        # `auth.users` stub (Supabase owns that table) is never targeted.
+        # New tables in any model module are picked up automatically, but
+        # existing tables are never altered - see docs/team-plan.md §3.4.3.
+        await conn.run_sync(Base.metadata.create_all, tables=app_tables())
     yield
     await engine.dispose()
 
