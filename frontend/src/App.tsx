@@ -1,8 +1,10 @@
 import { Route, Routes } from 'react-router-dom'
 import './index.css'
+import { AdminRoute } from '@/components/admin-route'
 import { AppShell } from '@/components/app-shell'
 import { ProtectedRoute } from '@/components/protected-route'
 import { RequireProfile } from '@/components/require-profile'
+import { AdminPage } from '@/features/admin/admin-page'
 import { ClubPortfolioPage } from '@/features/clubs/pages/club-portfolio-page'
 import { ClubsPage } from '@/features/clubs/pages/clubs-page'
 import { MyClubRequestsPage } from '@/features/clubs/pages/my-club-requests-page'
@@ -50,6 +52,10 @@ function App() {
             <Route path="/incidents/report" element={<ReportIncidentPage />} />
             <Route path="/incidents/map" element={<HeatMapPage />} />
             <Route path="/incidents/mine" element={<MyReportsPage />} />
+
+            <Route element={<AdminRoute />}>
+              <Route path="/admin" element={<AdminPage />} />
+            </Route>
           </Route>
         </Route>
       </Route>
