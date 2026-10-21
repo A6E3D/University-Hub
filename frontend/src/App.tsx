@@ -3,6 +3,19 @@ import './index.css'
 import { AppShell } from '@/components/app-shell'
 import { ProtectedRoute } from '@/components/protected-route'
 import { RequireProfile } from '@/components/require-profile'
+import { ClubPortfolioPage } from '@/features/clubs/pages/club-portfolio-page'
+import { ClubsPage } from '@/features/clubs/pages/clubs-page'
+import { MyClubRequestsPage } from '@/features/clubs/pages/my-club-requests-page'
+import { NewClubPage } from '@/features/clubs/pages/new-club-page'
+import { EditEventPage } from '@/features/events/pages/edit-event-page'
+import { EventDetailPage } from '@/features/events/pages/event-detail-page'
+import { EventsPage } from '@/features/events/pages/events-page'
+import { ManageEventsPage } from '@/features/events/pages/manage-events-page'
+import { MyEventsPage } from '@/features/events/pages/my-events-page'
+import { NewEventPage } from '@/features/events/pages/new-event-page'
+import { HeatMapPage } from '@/features/incidents/pages/heat-map-page'
+import { MyReportsPage } from '@/features/incidents/pages/my-reports-page'
+import { ReportIncidentPage } from '@/features/incidents/pages/report-incident-page'
 import { DashboardPage } from '@/pages/dashboard-page'
 import { LandingPage } from '@/pages/landing-page'
 import { OnboardingPage } from '@/pages/onboarding-page'
@@ -18,6 +31,25 @@ function App() {
         <Route element={<RequireProfile />}>
           <Route element={<AppShell />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+
+            {/* Events - Borhan */}
+            <Route path="/events" element={<EventsPage />} />
+            <Route path="/events/manage" element={<ManageEventsPage />} />
+            <Route path="/events/new" element={<NewEventPage />} />
+            <Route path="/events/mine" element={<MyEventsPage />} />
+            <Route path="/events/:id" element={<EventDetailPage />} />
+            <Route path="/events/:id/edit" element={<EditEventPage />} />
+
+            {/* Clubs - Abeed; portfolio - Harris */}
+            <Route path="/clubs" element={<ClubsPage />} />
+            <Route path="/clubs/new" element={<NewClubPage />} />
+            <Route path="/clubs/requests" element={<MyClubRequestsPage />} />
+            <Route path="/clubs/:id" element={<ClubPortfolioPage />} />
+
+            {/* Incidents - Shabab */}
+            <Route path="/incidents/report" element={<ReportIncidentPage />} />
+            <Route path="/incidents/map" element={<HeatMapPage />} />
+            <Route path="/incidents/mine" element={<MyReportsPage />} />
           </Route>
         </Route>
       </Route>
