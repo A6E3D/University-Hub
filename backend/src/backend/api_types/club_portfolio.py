@@ -12,6 +12,14 @@ class ClubExecutiveOut(BaseModel):
     title: str | None
 
 
+class ClubMemberOut(BaseModel):
+    user_id: UUID
+    full_name: str
+    role: str
+    title: str | None
+    joined_on: datetime
+
+
 class ClubEventRefOut(BaseModel):
     id: int
     title: str
@@ -28,6 +36,13 @@ class ClubPortfolioOut(BaseModel):
     status: str
     ratified_on: date | None
     executives: list[ClubExecutiveOut]
+    members: list[ClubMemberOut]
     member_count: int
+    is_member: bool
     upcoming_events: list[ClubEventRefOut]
     past_events: list[ClubEventRefOut]
+
+
+class ClubMembershipOut(BaseModel):
+    member_count: int
+    members: list[ClubMemberOut]
