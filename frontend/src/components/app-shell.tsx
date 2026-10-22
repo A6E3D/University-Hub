@@ -65,7 +65,7 @@ export function AppShell() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { signOut } = useAuth()
-  const { profile, isAdmin, isClubAdmin } = useProfile()
+  const { profile, isAdmin } = useProfile()
   const { theme, setTheme } = useTheme()
   const [mobileOpen, setMobileOpen] = useState(false)
 
@@ -160,14 +160,6 @@ export function AppShell() {
         </nav>
 
         <div className="ml-auto flex items-stretch">
-          {isClubAdmin && (
-            <Link
-              to="/events/new"
-              className="hidden items-center border-l-2 border-foreground bg-brand-pink px-5 text-[15px] font-semibold whitespace-nowrap text-ink hover:bg-brand-yellow md:flex"
-            >
-              + Event
-            </Link>
-          )}
           <Link
             to="/incidents/report"
             className="hidden items-center gap-3 border-l-2 border-foreground bg-foreground px-5 text-[15px] font-semibold whitespace-nowrap text-background hover:bg-destructive hover:text-cream md:flex"
