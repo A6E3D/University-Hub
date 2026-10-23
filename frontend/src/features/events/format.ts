@@ -9,7 +9,7 @@ const cad = new Intl.NumberFormat('en-CA', {
   currencyDisplay: 'narrowSymbol',
 })
 
-/** "Free" or "$12.00". */
+/** Event cost is formatted here. */
 export function formatCost(cost: number, isFree: boolean): string {
   return isFree ? 'Free' : cad.format(cost)
 }
@@ -19,8 +19,7 @@ export function formatEventDay(iso: string): string {
   return format(parseISO(iso), 'EEE, MMM d')
 }
 
-/** "6:00–8:00 PM", or "11:00 AM–1:00 PM" when the half of the day changes.
- * For an event that runs past midnight, the end gets its own date. */
+/** Event time is formatted here. */
 export function formatEventTime(startIso: string, endIso: string): string {
   const start = parseISO(startIso)
   const end = parseISO(endIso)
@@ -31,12 +30,12 @@ export function formatEventTime(startIso: string, endIso: string): string {
   return `${format(start, sameHalf ? 'h:mm' : 'h:mm a')}–${format(end, 'h:mm a')}`
 }
 
-/** "Thu, Oct 23 · 6:00–8:00 PM". */
+/** Event schedules are formatted here. such as Date and Time */
 export function formatEventWhen(startIso: string, endIso: string): string {
   return `${formatEventDay(startIso)} · ${formatEventTime(startIso, endIso)}`
 }
 
-/** "1 attending" / "14 attending". */
+/** Formats the number of attendees for an event. */
 export function formatAttending(count: number): string {
   return `${count} attending`
 }

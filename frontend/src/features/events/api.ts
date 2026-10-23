@@ -20,6 +20,14 @@ export type EventWriteBody = {
   building_id: number | null
 }
 
+/**
+ * AMT-1.1A: Event API functions
+ * Provides API functions for managing events, including retrieving event
+ * listings and details, creating and updating events, and publishing or
+ * cancelling events. Also provides access to events managed by the current
+ * user and clubs that can host events.
+  * Retrieves a list of events with optional cost and search filters.
+  */
 export async function listEvents(params: { cost?: CostFilter; q?: string } = {}): Promise<EventCard[]> {
   const query: Record<string, string> = {}
   if (params.cost && params.cost !== 'all') query.cost = params.cost

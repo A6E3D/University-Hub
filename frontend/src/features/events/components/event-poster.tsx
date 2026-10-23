@@ -17,7 +17,7 @@ export function EventPoster({
   size?: 'thumb' | 'large'
   className?: string
 }) {
-  // Remember which URL failed, so a different poster (after an edit) is tried again.
+  // Remembers which URL failed, so a different poster (after an edit) is tried again. Refreshes after every use.
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const showImage = src !== null && src !== failedSrc
 
