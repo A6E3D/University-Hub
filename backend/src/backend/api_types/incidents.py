@@ -1,1 +1,98 @@
 """Incident schemas - §5.4. Owner: Mir Shabab Hasnat (see docs/team-plan.md §3.3)."""
+
+from datetime import UTC, datetime, timedelta
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+Severity = Literal["low", "medium", "high"]
+
+# Same box the frontend bounds the map to (frontend/src/lib/campus.ts).
+CAMPUS_LAT, CAMPUS_LNG = 52.1324, -106.634
+CAMPUS_RADIUS_DEG = 0.02
+
+# Tolerate small client/server clock differences on "not in the future".
+CLOCK_SKEW = timedelta(minutes=5)
+
+
+def incident_reference(report_id: int) -> str:
+    return f"INC-{report_id:06d}"
+
+
+class IncidentCategoryOut(BaseModel):
+    id: int
+    name: str
+    is_dangerous: bool
+
+    model_config = {"from_attributes": True}
+
+
+class IncidentCreate(BaseModel):
+    occurred_at: datetime
+    category_id: int
+    severity: Severity
+    description: str = Field(min_length=10, max_length=2000)
+    latitude: float
+    longitude: float
+    building_id: int | None = None
+    location_text: str | None = Field(default=None, max_length=200)
+    is_anonymous: bool = False
+
+    @field_validator("occurred_at")
+    @classmethod
+    def not_in_future(cls, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=UTC)
+        if value > datetime.now(UTC) + CLOCK_SKEW:
+            raise ValueError("Incident time can't be in the future")
+        return value
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def strip_description(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("location_text")
+    @classmethod
+    def blank_location_is_none(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
+
+    @field_validator("latitude")
+    @classmethod
+    def latitude_on_campus(cls, value: float) -> float:
+        if abs(value - CAMPUS_LAT) > CAMPUS_RADIUS_DEG:
+            raise ValueError("Location must be on campus")
+        return value
+
+    @field_validator("longitude")
+    @classmethod
+    def longitude_on_campus(cls, value: float) -> float:
+        if abs(value - CAMPUS_LNG) > CAMPUS_RADIUS_DEG:
+            raise ValueError("Location must be on campus")
+        return value
+
+
+class IncidentCreated(BaseModel):
+    id: int
+    reference: str
+    moderation_status: str
+
+
+class MyIncidentOut(BaseModel):
+    """One of the caller's own reports (GET /incidents/mine)."""
+
+    id: int
+    reference: str
+    category: str
+    severity: Severity
+    reported_severity: Severity
+    description: str
+    occurred_at: datetime
+    location_text: str | None
+    building_name: str | None
+    moderation_status: str
+    resolution_status: str
+    is_anonymous: bool
+    created_at: datetime
