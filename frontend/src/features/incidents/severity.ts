@@ -1,6 +1,6 @@
 // Owner: Mir Shabab Hasnat. Severity / status presentation shared by the
 // incident pages (colour = meaning, docs/team-plan.md §6.1).
-import type { ModerationStatus, Severity } from './types'
+import type { ModerationStatus, ResolutionStatus, Severity } from './types'
 
 export const SEVERITIES: Severity[] = ['low', 'medium', 'high']
 
@@ -30,3 +30,9 @@ export const MODERATION_BADGE: Record<ModerationStatus, 'yellow' | 'mint' | 'red
   approved: 'mint',
   rejected: 'red',
 }
+
+export const RESOLUTION_STEPS: { value: ResolutionStatus; label: string }[] = [
+  { value: 'submitted', label: 'Submitted' },
+  { value: 'in_progress', label: 'In progress' },
+  { value: 'resolved', label: 'Resolved' },
+]

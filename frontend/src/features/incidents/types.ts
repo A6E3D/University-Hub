@@ -2,6 +2,7 @@
 
 export type Severity = 'low' | 'medium' | 'high'
 export type ModerationStatus = 'pending' | 'approved' | 'rejected'
+export type ResolutionStatus = 'submitted' | 'in_progress' | 'resolved'
 
 export type IncidentCategory = { id: number; name: string; is_dangerous: boolean }
 
@@ -35,14 +36,47 @@ export type IncidentDetail = {
   id: number
   reference: string
   category: string
+  is_dangerous: boolean
   severity: Severity
   reported_severity: Severity
   description: string
   occurred_at: string
   location_text: string | null
   building_name: string | null
+  latitude: number
+  longitude: number
+  moderation_status: ModerationStatus
+  resolution_status: ResolutionStatus
+  created_at: string
   score: number
-  my_vote: -1 | 0 | 1
+  upvotes: number
+  downvotes: number
+  my_vote: Vote
+}
+
+export type Vote = -1 | 0 | 1
+
+/** PUT /incidents/{id}/vote */
+export type VoteResult = { score: number; my_vote: Vote; severity: Severity }
+
+/** GET /admin/incidents - reporter_name is "Anonymous" for anonymous reports. */
+export type AdminIncident = {
+  id: number
+  reference: string
+  category: string
+  severity: Severity
+  reported_severity: Severity
+  description: string
+  occurred_at: string
+  location_text: string | null
+  building_name: string | null
+  latitude: number
+  longitude: number
+  reporter_name: string
+  is_anonymous: boolean
+  report_type: 'quick' | 'form'
+  moderation_status: ModerationStatus
+  created_at: string
 }
 
 /** GET /incidents/summary */
@@ -64,7 +98,7 @@ export type MyIncident = {
   location_text: string | null
   building_name: string | null
   moderation_status: ModerationStatus
-  resolution_status: 'submitted' | 'in_progress' | 'resolved'
+  resolution_status: ResolutionStatus
   is_anonymous: boolean
   created_at: string
 }

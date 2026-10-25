@@ -2,7 +2,17 @@
 import httpClient from '@/http-client'
 import type { Building } from '@/types/building'
 import type { HeatmapQuery } from './filters'
-import type { HeatmapResponse, IncidentCategory, IncidentCreate, IncidentCreated, MyIncident } from './types'
+import type {
+  AdminIncident,
+  HeatmapResponse,
+  IncidentCategory,
+  IncidentCreate,
+  IncidentCreated,
+  IncidentDetail,
+  MyIncident,
+  Vote,
+  VoteResult,
+} from './types'
 
 export async function fetchCategories(): Promise<IncidentCategory[]> {
   return (await httpClient.get<IncidentCategory[]>('/incidents/categories')).data
@@ -22,4 +32,24 @@ export async function fetchMyIncidents(): Promise<MyIncident[]> {
 
 export async function fetchHeatmap(query: HeatmapQuery): Promise<HeatmapResponse> {
   return (await httpClient.get<HeatmapResponse>('/incidents/heatmap', { params: query })).data
+}
+
+export async function fetchIncident(id: number): Promise<IncidentDetail> {
+  return (await httpClient.get<IncidentDetail>(`/incidents/${id}`)).data
+}
+
+export async function voteOnIncident(id: number, value: Vote): Promise<VoteResult> {
+  return (await httpClient.put<VoteResult>(`/incidents/${id}/vote`, { value })).data
+}
+
+export async function fetchPendingIncidents(): Promise<AdminIncident[]> {
+  return (await httpClient.get<AdminIncident[]>('/admin/incidents', { params: { moderation_status: 'pending' } })).data
+}
+
+export async function approveIncident(id: number): Promise<void> {
+  await httpClient.post(`/admin/incidents/${id}/approve`)
+}
+
+export async function deleteIncident(id: number): Promise<void> {
+  await httpClient.delete(`/admin/incidents/${id}`)
 }
