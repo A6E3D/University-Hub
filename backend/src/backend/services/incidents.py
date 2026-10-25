@@ -122,12 +122,25 @@ def apply_filters(query: Select, filters: IncidentFilters) -> Select:
 
 async def heatmap(db: AsyncSession, filters: IncidentFilters) -> HeatmapOut:
     query = apply_filters(
-        select(IncidentReport.id, IncidentReport.latitude, IncidentReport.longitude, IncidentReport.severity),
+        select(
+            IncidentReport.id,
+            IncidentReport.latitude,
+            IncidentReport.longitude,
+            IncidentReport.severity,
+            IncidentReport.resolution_status,
+        ),
         filters,
     )
     points = [
-        HeatmapPoint(id=id_, latitude=lat, longitude=lng, severity=severity, weight=HEAT_WEIGHT[severity])
-        for id_, lat, lng, severity in (await db.execute(query)).all()
+        HeatmapPoint(
+            id=id_,
+            latitude=lat,
+            longitude=lng,
+            severity=severity,
+            weight=HEAT_WEIGHT[severity],
+            resolution_status=resolution_status,
+        )
+        for id_, lat, lng, severity, resolution_status in (await db.execute(query)).all()
     ]
     return HeatmapOut(count=len(points), points=points)
 

@@ -28,7 +28,14 @@ export type IncidentCreated = {
 /** GET /incidents/heatmap */
 export type HeatmapResponse = {
   count: number
-  points: { id: number; latitude: number; longitude: number; severity: Severity; weight: number }[]
+  points: {
+    id: number
+    latitude: number
+    longitude: number
+    severity: Severity
+    weight: number
+    resolution_status: ResolutionStatus
+  }[]
 }
 
 /** GET /incidents/{id} - never includes the reporter's identity. */

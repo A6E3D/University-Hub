@@ -116,6 +116,7 @@ class HeatmapPoint(BaseModel):
     longitude: float
     severity: Severity
     weight: float
+    resolution_status: str
 
 
 class HeatmapOut(BaseModel):
