@@ -1,6 +1,7 @@
 """Incident schemas - §5.4. Owner: Mir Shabab Hasnat (see docs/team-plan.md §3.3)."""
 
-from datetime import UTC, datetime, timedelta
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -96,3 +97,27 @@ class MyIncidentOut(BaseModel):
     resolution_status: str
     is_anonymous: bool
     created_at: datetime
+
+
+@dataclass(frozen=True)
+class IncidentFilters:
+    """Optional filters shared by the heat map and building summary. `from_`
+    and `to` are inclusive campus-local dates."""
+
+    category_id: int | None = None
+    severity: Severity | None = None
+    from_: date | None = None
+    to: date | None = None
+
+
+class HeatmapPoint(BaseModel):
+    id: int
+    latitude: float
+    longitude: float
+    severity: Severity
+    weight: float
+
+
+class HeatmapOut(BaseModel):
+    count: int
+    points: list[HeatmapPoint]

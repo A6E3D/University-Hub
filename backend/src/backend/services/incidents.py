@@ -1,11 +1,27 @@
 """Incident business logic. Owner: Mir Shabab Hasnat (see docs/team-plan.md §3.3)."""
 
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.api_types.incidents import IncidentCreate, MyIncidentOut, incident_reference
+from backend.api_types.incidents import (
+    HeatmapOut,
+    HeatmapPoint,
+    IncidentCreate,
+    IncidentFilters,
+    MyIncidentOut,
+    incident_reference,
+)
 from backend.models import Building, IncidentCategory, IncidentReport, User
+
+
+# Date filters are whole days on campus (Saskatchewan has no DST).
+CAMPUS_TZ = ZoneInfo("America/Regina")
+
+HEAT_WEIGHT = {"low": 0.4, "medium": 0.7, "high": 1.0}
 
 
 def _field_error(field: str, message: str) -> HTTPException:
@@ -75,3 +91,34 @@ async def list_my_reports(db: AsyncSession, reporter: User) -> list[MyIncidentOu
         )
         for report, category_name, building_name in rows.all()
     ]
+
+
+def _start_of_day(day: date) -> datetime:
+    return datetime.combine(day, time.min, tzinfo=CAMPUS_TZ)
+
+
+def apply_filters(query: Select, filters: IncidentFilters) -> Select:
+    """Approved reports matching every given filter (combined with AND)."""
+    query = query.where(IncidentReport.moderation_status == "approved")
+    if filters.category_id is not None:
+        query = query.where(IncidentReport.category_id == filters.category_id)
+    if filters.severity is not None:
+        query = query.where(IncidentReport.severity == filters.severity)
+    if filters.from_ is not None:
+        query = query.where(IncidentReport.occurred_at >= _start_of_day(filters.from_))
+    if filters.to is not None:
+        # Inclusive: everything before the start of the following day.
+        query = query.where(IncidentReport.occurred_at < _start_of_day(filters.to + timedelta(days=1)))
+    return query
+
+
+async def heatmap(db: AsyncSession, filters: IncidentFilters) -> HeatmapOut:
+    query = apply_filters(
+        select(IncidentReport.id, IncidentReport.latitude, IncidentReport.longitude, IncidentReport.severity),
+        filters,
+    )
+    points = [
+        HeatmapPoint(id=id_, latitude=lat, longitude=lng, severity=severity, weight=HEAT_WEIGHT[severity])
+        for id_, lat, lng, severity in (await db.execute(query)).all()
+    ]
+    return HeatmapOut(count=len(points), points=points)
