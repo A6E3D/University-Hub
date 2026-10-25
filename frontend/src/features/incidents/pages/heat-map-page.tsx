@@ -2,17 +2,21 @@
 // laid out like reference screen 01 "Map dashboard" (docs/team-plan.md §6).
 import type { HeatLatLngTuple } from 'leaflet'
 import { SlidersHorizontalIcon } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CampusMap } from '@/components/map/campus-map'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { CAMPUS_ZOOM } from '@/lib/campus'
 import { cn } from '@/lib/utils'
 import { fetchCategories, fetchHeatmap } from '../api'
 import { HeatLayer } from '../components/heat-layer'
+import { IncidentCard } from '../components/incident-card'
 import { HeatmapFilterPanel } from '../components/heatmap-filter-panel'
+import { IncidentPins, ZoomWatcher } from '../components/incident-pins'
 import { filtersFromParams, filtersToParams, filtersToQuery, type HeatmapFilters, hasActiveFilters } from '../filters'
 import { SEVERITIES, SEVERITY_LABEL, SEVERITY_PRESSED } from '../severity'
 import type { HeatmapResponse, IncidentCategory, Severity } from '../types'
@@ -25,6 +29,9 @@ const STAT_CELLS: { severity: Severity; color: string }[] = [
   { severity: 'low', color: 'bg-brand-mint' },
 ]
 
+// Pins switch on by themselves from this zoom, until the user flips the switch.
+const PINS_AUTO_ZOOM = 17
+
 export function HeatMapPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const paramsKey = searchParams.toString()
@@ -36,6 +43,20 @@ export function HeatMapPage() {
   // Bumped by Retry to re-run the fetch effect.
   const [attempt, setAttempt] = useState(0)
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [zoom, setZoom] = useState(CAMPUS_ZOOM)
+  // null = follow the zoom level; true/false = the user's choice.
+  const [pinsChoice, setPinsChoice] = useState<boolean | null>(null)
+  const showPins = pinsChoice ?? zoom >= PINS_AUTO_ZOOM
+  const asideRef = useRef<HTMLElement>(null)
+
+  const selectIncident = (id: number) => {
+    setSelectedId(id)
+    // Below 860px the sidebar sits under the map, so bring the card into view.
+    if (window.matchMedia('(max-width: 859px)').matches) {
+      asideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -97,35 +118,49 @@ export function HeatMapPage() {
 
   return (
     <div className="flex flex-1 flex-col min-[860px]:h-[calc(100svh-4rem)] min-[860px]:flex-none min-[860px]:flex-row">
-      <aside className="order-2 flex shrink-0 flex-col gap-6 border-t-2 border-foreground bg-card p-5 min-[860px]:order-1 min-[860px]:w-[390px] min-[860px]:overflow-y-auto min-[860px]:border-t-0 min-[860px]:border-r-2">
-        <div>
-          <div className="text-eyebrow">Incidents · heat map</div>
-          <h1 className="text-display mt-2 text-[44px] leading-[0.92]">Spot it. Report it. Track it.</h1>
-        </div>
+      <aside
+        ref={asideRef}
+        className="order-2 flex shrink-0 flex-col gap-6 border-t-2 border-foreground bg-card p-5 min-[860px]:order-1 min-[860px]:w-[390px] min-[860px]:overflow-y-auto min-[860px]:border-t-0 min-[860px]:border-r-2"
+      >
+        {selectedId !== null ? (
+          <IncidentCard
+            key={selectedId}
+            incidentId={selectedId}
+            onBack={() => setSelectedId(null)}
+            onSeverityChange={() => setAttempt((n) => n + 1)}
+          />
+        ) : (
+          <>
+            <div>
+              <div className="text-eyebrow">Incidents · heat map</div>
+              <h1 className="text-display mt-2 text-[44px] leading-[0.92]">Spot it. Report it. Track it.</h1>
+            </div>
 
-        {/* Stat strip */}
-        <div className="overflow-hidden rounded-xl border-2 border-foreground shadow-hard">
-          <div className="flex items-baseline gap-3 border-b-2 border-foreground bg-brand-orange px-4 py-3 text-ink">
-            {data === null && loading ? (
-              <Skeleton className="h-12 w-16 bg-ink/15" />
-            ) : (
-              <span className="font-display text-[48px] leading-none">{count}</span>
-            )}
-            <span className="font-mono text-[12px] tracking-wide uppercase" role="status">
-              {count} matching {count === 1 ? 'incident' : 'incidents'}
-            </span>
-          </div>
-          <div className="grid grid-cols-3">
-            {STAT_CELLS.map(({ severity, color }) => (
-              <div key={severity} className={cn('border-foreground px-3 py-2.5 text-ink not-last:border-r-2', color)}>
-                <div className="font-display text-[26px] leading-none">{bySeverity[severity]}</div>
-                <div className="mt-1 font-mono text-[11px] tracking-wide uppercase">{SEVERITY_LABEL[severity]}</div>
+            {/* Stat strip */}
+            <div className="overflow-hidden rounded-xl border-2 border-foreground shadow-hard">
+              <div className="flex items-baseline gap-3 border-b-2 border-foreground bg-brand-orange px-4 py-3 text-ink">
+                {data === null && loading ? (
+                  <Skeleton className="h-12 w-16 bg-ink/15" />
+                ) : (
+                  <span className="font-display text-[48px] leading-none">{count}</span>
+                )}
+                <span className="font-mono text-[12px] tracking-wide uppercase" role="status">
+                  {count} matching {count === 1 ? 'incident' : 'incidents'}
+                </span>
               </div>
-            ))}
-          </div>
-        </div>
+              <div className="grid grid-cols-3">
+                {STAT_CELLS.map(({ severity, color }) => (
+                  <div key={severity} className={cn('border-foreground px-3 py-2.5 text-ink not-last:border-r-2', color)}>
+                    <div className="font-display text-[26px] leading-none">{bySeverity[severity]}</div>
+                    <div className="mt-1 font-mono text-[11px] tracking-wide uppercase">{SEVERITY_LABEL[severity]}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
 
-        <div className="hidden min-[860px]:block">{filterPanel}</div>
+            <div className="hidden min-[860px]:block">{filterPanel}</div>
+          </>
+        )}
 
         <div className="mt-auto flex flex-col gap-2 border-t border-line pt-4">
           <p className="text-sm text-muted-foreground">Only reports approved by an admin appear here.</p>
@@ -138,6 +173,8 @@ export function HeatMapPage() {
       <div className="relative order-1 h-[60svh] min-[860px]:order-2 min-[860px]:h-auto min-[860px]:flex-1">
         <CampusMap className="h-full min-h-0">
           <HeatLayer points={points} />
+          <ZoomWatcher onZoom={setZoom} />
+          {showPins && <IncidentPins points={data?.points ?? []} selectedId={selectedId} onSelect={selectIncident} />}
         </CampusMap>
 
         {/* Top-left: severity pills (+ the mobile filter sheet button) */}
@@ -187,8 +224,14 @@ export function HeatMapPage() {
           </div>
         </div>
 
+        {/* Bottom-left: pins switch */}
+        <label className="absolute bottom-3 left-3 z-10 flex cursor-pointer items-center gap-2 rounded-full border-2 border-foreground bg-card py-1 pr-1.5 pl-3 font-mono text-[11px] uppercase shadow-hard">
+          Show pins
+          <Switch size="sm" checked={showPins} onCheckedChange={setPinsChoice} />
+        </label>
+
         {loading && data !== null && (
-          <div className="absolute bottom-3 left-3 z-10 rounded-full border-2 border-foreground bg-card px-3 py-1 font-mono text-[11px] uppercase shadow-hard">
+          <div className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full border-2 border-foreground bg-card px-3 py-1 font-mono text-[11px] uppercase shadow-hard">
             Updating…
           </div>
         )}
