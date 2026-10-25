@@ -1,18 +1,24 @@
 """Incident reports, heat map, votes, moderation (US-2.1A-2.3A) - §5.4. Owner: Mir Shabab Hasnat (see docs/team-plan.md §3.3)."""
 
 from datetime import date
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api_types.incidents import (
+    AdminIncidentOut,
     HeatmapOut,
     IncidentCategoryOut,
     IncidentCreate,
     IncidentCreated,
+    IncidentDetailOut,
     IncidentFilters,
+    IncidentModerationOut,
     MyIncidentOut,
     Severity,
+    VoteIn,
+    VoteOut,
     incident_reference,
 )
 from backend.db_helper import get_db
@@ -71,3 +77,45 @@ async def get_heatmap(
     db: AsyncSession = Depends(get_db),
 ) -> HeatmapOut:
     return await service.heatmap(db, filters)
+
+
+# `/{report_id}` routes stay last, after every fixed path like /heatmap.
+@router.get("/{report_id}", response_model=IncidentDetailOut)
+async def get_incident(
+    report_id: int,
+    profile: User = Depends(get_current_profile),
+    db: AsyncSession = Depends(get_db),
+) -> IncidentDetailOut:
+    return await service.get_detail(db, report_id, profile)
+
+
+@router.put("/{report_id}/vote", response_model=VoteOut)
+async def vote_on_incident(
+    report_id: int,
+    body: VoteIn,
+    profile: User = Depends(get_current_profile),
+    db: AsyncSession = Depends(get_db),
+) -> VoteOut:
+    return await service.vote(db, report_id, profile, body.value)
+
+
+@admin_router.get("", response_model=list[AdminIncidentOut])
+async def list_incidents_for_moderation(
+    moderation_status: Literal["pending", "approved", "rejected"] = "pending",
+    db: AsyncSession = Depends(get_db),
+) -> list[AdminIncidentOut]:
+    return await service.list_for_moderation(db, moderation_status)
+
+
+@admin_router.post("/{report_id}/approve", response_model=IncidentModerationOut)
+async def approve_incident(report_id: int, db: AsyncSession = Depends(get_db)) -> IncidentModerationOut:
+    report = await service.approve(db, report_id)
+    return IncidentModerationOut(
+        id=report.id, reference=incident_reference(report.id), moderation_status=report.moderation_status
+    )
+
+
+@admin_router.delete("/{report_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_incident(report_id: int, db: AsyncSession = Depends(get_db)) -> Response:
+    await service.delete_report(db, report_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

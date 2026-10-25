@@ -4,24 +4,32 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from sqlalchemy import Select, select
+from sqlalchemy import Select, delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api_types.incidents import (
+    AdminIncidentOut,
     HeatmapOut,
     HeatmapPoint,
     IncidentCreate,
+    IncidentDetailOut,
     IncidentFilters,
     MyIncidentOut,
+    VoteOut,
     incident_reference,
 )
-from backend.models import Building, IncidentCategory, IncidentReport, User
+from backend.models import Building, IncidentCategory, IncidentReport, IncidentVote, User
 
 
 # Date filters are whole days on campus (Saskatchewan has no DST).
 CAMPUS_TZ = ZoneInfo("America/Regina")
 
 HEAT_WEIGHT = {"low": 0.4, "medium": 0.7, "high": 1.0}
+
+SEVERITY_ORDER = ("low", "medium", "high")
+# Net votes needed to move severity one level (docs/team-plan.md §4).
+VOTE_SHIFT = 5
 
 
 def _field_error(field: str, message: str) -> HTTPException:
@@ -122,3 +130,146 @@ async def heatmap(db: AsyncSession, filters: IncidentFilters) -> HeatmapOut:
         for id_, lat, lng, severity in (await db.execute(query)).all()
     ]
     return HeatmapOut(count=len(points), points=points)
+
+
+def severity_from_votes(reported_severity: str, score: int) -> str:
+    """`reported_severity` shifted one level up at net votes >= +5, one level
+    down at <= -5, clamped to low..high."""
+    level = SEVERITY_ORDER.index(reported_severity)
+    if score >= VOTE_SHIFT:
+        level += 1
+    elif score <= -VOTE_SHIFT:
+        level -= 1
+    return SEVERITY_ORDER[max(0, min(level, len(SEVERITY_ORDER) - 1))]
+
+
+def _not_found() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found")
+
+
+async def _vote_score(db: AsyncSession, report_id: int) -> int:
+    score = await db.scalar(
+        select(func.coalesce(func.sum(IncidentVote.value), 0)).where(IncidentVote.report_id == report_id)
+    )
+    return int(score or 0)
+
+
+async def get_detail(db: AsyncSession, report_id: int, viewer: User) -> IncidentDetailOut:
+    report = await db.get(IncidentReport, report_id)
+    # Unapproved reports are only visible to their reporter and admins.
+    if report is None or (
+        report.moderation_status != "approved" and viewer.role != "admin" and report.reporter_id != viewer.id
+    ):
+        raise _not_found()
+
+    category = await db.get(IncidentCategory, report.category_id)
+    building = await db.get(Building, report.building_id) if report.building_id is not None else None
+    score, upvotes, downvotes, my_vote = (
+        await db.execute(
+            select(
+                func.coalesce(func.sum(IncidentVote.value), 0),
+                func.count().filter(IncidentVote.value == 1),
+                func.count().filter(IncidentVote.value == -1),
+                func.coalesce(func.max(IncidentVote.value).filter(IncidentVote.user_id == viewer.id), 0),
+            ).where(IncidentVote.report_id == report_id)
+        )
+    ).one()
+
+    return IncidentDetailOut(
+        id=report.id,
+        reference=incident_reference(report.id),
+        category=category.name,
+        is_dangerous=category.is_dangerous,
+        severity=report.severity,
+        reported_severity=report.reported_severity,
+        description=report.description,
+        occurred_at=report.occurred_at,
+        location_text=report.location_text,
+        building_name=building.name if building else None,
+        latitude=report.latitude,
+        longitude=report.longitude,
+        moderation_status=report.moderation_status,
+        resolution_status=report.resolution_status,
+        created_at=report.created_at,
+        score=int(score),
+        upvotes=upvotes,
+        downvotes=downvotes,
+        my_vote=int(my_vote),
+    )
+
+
+async def vote(db: AsyncSession, report_id: int, voter: User, value: int) -> VoteOut:
+    """Sets (or with 0, removes) the caller's vote and recalculates severity,
+    all in one transaction."""
+    # Lock the report row so concurrent votes recalculate one at a time.
+    report = await db.get(IncidentReport, report_id, with_for_update=True)
+    if report is None or report.moderation_status != "approved":
+        raise _not_found()
+
+    if value == 0:
+        await db.execute(
+            delete(IncidentVote).where(IncidentVote.report_id == report_id, IncidentVote.user_id == voter.id)
+        )
+    else:
+        stmt = insert(IncidentVote).values(report_id=report_id, user_id=voter.id, value=value)
+        await db.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[IncidentVote.report_id, IncidentVote.user_id], set_={"value": value}
+            )
+        )
+
+    score = await _vote_score(db, report_id)
+    report.severity = severity_from_votes(report.reported_severity, score)
+    await db.commit()
+    return VoteOut(score=score, my_vote=value, severity=report.severity)
+
+
+async def list_for_moderation(db: AsyncSession, moderation_status: str) -> list[AdminIncidentOut]:
+    rows = await db.execute(
+        select(IncidentReport, IncidentCategory.name, Building.name, User.full_name)
+        .join(IncidentCategory, IncidentCategory.id == IncidentReport.category_id)
+        .outerjoin(Building, Building.id == IncidentReport.building_id)
+        .join(User, User.id == IncidentReport.reporter_id)
+        .where(IncidentReport.moderation_status == moderation_status)
+        .order_by(IncidentReport.created_at.desc())
+    )
+    return [
+        AdminIncidentOut(
+            id=report.id,
+            reference=incident_reference(report.id),
+            category=category_name,
+            severity=report.severity,
+            reported_severity=report.reported_severity,
+            description=report.description,
+            occurred_at=report.occurred_at,
+            location_text=report.location_text,
+            building_name=building_name,
+            latitude=report.latitude,
+            longitude=report.longitude,
+            reporter_name="Anonymous" if report.is_anonymous else reporter_name,
+            is_anonymous=report.is_anonymous,
+            report_type=report.report_type,
+            moderation_status=report.moderation_status,
+            created_at=report.created_at,
+        )
+        for report, category_name, building_name, reporter_name in rows.all()
+    ]
+
+
+async def approve(db: AsyncSession, report_id: int) -> IncidentReport:
+    report = await db.get(IncidentReport, report_id)
+    if report is None:
+        raise _not_found()
+    report.moderation_status = "approved"
+    await db.commit()
+    await db.refresh(report)
+    return report
+
+
+async def delete_report(db: AsyncSession, report_id: int) -> None:
+    report = await db.get(IncidentReport, report_id)
+    if report is None:
+        raise _not_found()
+    # Votes go with it (ON DELETE CASCADE).
+    await db.delete(report)
+    await db.commit()

@@ -121,3 +121,64 @@ class HeatmapPoint(BaseModel):
 class HeatmapOut(BaseModel):
     count: int
     points: list[HeatmapPoint]
+
+
+class IncidentDetailOut(BaseModel):
+    """GET /incidents/{id}. Never includes the reporter's identity."""
+
+    id: int
+    reference: str
+    category: str
+    is_dangerous: bool
+    severity: Severity
+    reported_severity: Severity
+    description: str
+    occurred_at: datetime
+    location_text: str | None
+    building_name: str | None
+    latitude: float
+    longitude: float
+    moderation_status: str
+    resolution_status: str
+    created_at: datetime
+    score: int
+    upvotes: int
+    downvotes: int
+    my_vote: Literal[-1, 0, 1]
+
+
+class VoteIn(BaseModel):
+    value: Literal[-1, 0, 1]
+
+
+class VoteOut(BaseModel):
+    score: int
+    my_vote: Literal[-1, 0, 1]
+    severity: Severity
+
+
+class AdminIncidentOut(BaseModel):
+    """GET /admin/incidents. `reporter_name` is "Anonymous" for anonymous reports."""
+
+    id: int
+    reference: str
+    category: str
+    severity: Severity
+    reported_severity: Severity
+    description: str
+    occurred_at: datetime
+    location_text: str | None
+    building_name: str | None
+    latitude: float
+    longitude: float
+    reporter_name: str
+    is_anonymous: bool
+    report_type: str
+    moderation_status: str
+    created_at: datetime
+
+
+class IncidentModerationOut(BaseModel):
+    id: int
+    reference: str
+    moderation_status: str
