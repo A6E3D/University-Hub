@@ -51,3 +51,20 @@ export type BuildingIncidentSummary = {
   total_reports: number
   unique_reporters: number
 }
+
+/** GET /incidents/mine - the caller's own reports, any status. */
+export type MyIncident = {
+  id: number
+  reference: string
+  category: string
+  severity: Severity
+  reported_severity: Severity
+  description: string
+  occurred_at: string
+  location_text: string | null
+  building_name: string | null
+  moderation_status: ModerationStatus
+  resolution_status: 'submitted' | 'in_progress' | 'resolved'
+  is_anonymous: boolean
+  created_at: string
+}
