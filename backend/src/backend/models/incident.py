@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     SmallInteger,
     String,
@@ -46,6 +47,10 @@ class IncidentReport(Base, TimestampMixin):
         CheckConstraint(check_in("report_type", REPORT_TYPES), name="incident_reports_report_type_check"),
         CheckConstraint(check_in("moderation_status", MODERATION_STATUSES), name="incident_reports_moderation_status_check"),
         CheckConstraint(check_in("resolution_status", RESOLUTION_STATUSES), name="incident_reports_resolution_status_check"),
+        # Heat map / summary filter: approved reports in a date range. The
+        # table already existed when this was added, so existing databases
+        # get it from backend/sql/2026-10-24-shabab-incident-heatmap-index.sql.
+        Index("ix_incident_reports_moderation_occurred", "moderation_status", "occurred_at"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
