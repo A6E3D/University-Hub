@@ -4,6 +4,7 @@ import type { Building } from '@/types/building'
 import type { HeatmapQuery } from './filters'
 import type {
   AdminIncident,
+  BuildingIncidentSummary,
   HeatmapResponse,
   IncidentCategory,
   IncidentCreate,
@@ -52,4 +53,10 @@ export async function approveIncident(id: number): Promise<void> {
 
 export async function deleteIncident(id: number): Promise<void> {
   await httpClient.delete(`/admin/incidents/${id}`)
+}
+
+export async function fetchBuildingSummary(buildingId: number, query: HeatmapQuery): Promise<BuildingIncidentSummary> {
+  return (
+    await httpClient.get<BuildingIncidentSummary>('/incidents/summary', { params: { building_id: buildingId, ...query } })
+  ).data
 }

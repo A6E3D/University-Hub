@@ -22,3 +22,23 @@ function pinIcon(size: number, classes: string, ring = false) {
 export const OPEN_ICON = pinIcon(26, 'size-[26px] bg-brand-orange')
 export const RESOLVED_ICON = pinIcon(26, 'size-[26px] bg-muted')
 export const SELECTED_ICON = pinIcon(36, 'size-[36px] bg-brand-yellow', true)
+
+// Buildings (US-2.3A): a lavender label with the building code, so they read
+// differently from the square incident pins. Yellow when selected.
+const buildingIcons = new Map<string, L.DivIcon>()
+
+export function buildingIcon(code: string, selected: boolean): L.DivIcon {
+  const key = `${code}:${selected}`
+  let icon = buildingIcons.get(key)
+  if (!icon) {
+    const fill = selected ? 'bg-brand-yellow' : 'bg-brand-lavender'
+    icon = L.divIcon({
+      className: 'uh-marker',
+      html: `<div class="flex h-[22px] w-[60px] items-center justify-center rounded-full border-2 border-ink font-mono text-[10px] font-bold text-ink shadow-[2px_2px_0_var(--ink)] ${fill}">${code}</div>`,
+      iconSize: [60, 22],
+      iconAnchor: [30, 11],
+    })
+    buildingIcons.set(key, icon)
+  }
+  return icon
+}
