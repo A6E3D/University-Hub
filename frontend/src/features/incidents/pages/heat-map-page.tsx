@@ -12,7 +12,10 @@ import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CAMPUS_ZOOM } from '@/lib/campus'
 import { cn } from '@/lib/utils'
-import { fetchCategories, fetchHeatmap } from '../api'
+import type { Building } from '@/types/building'
+import { fetchBuildings, fetchCategories, fetchHeatmap } from '../api'
+import { BuildingMarkers } from '../components/building-markers'
+import { BuildingSummaryCard } from '../components/building-summary-card'
 import { HeatLayer } from '../components/heat-layer'
 import { IncidentCard } from '../components/incident-card'
 import { HeatmapFilterPanel } from '../components/heatmap-filter-panel'
@@ -29,6 +32,9 @@ const STAT_CELLS: { severity: Severity; color: string }[] = [
   { severity: 'low', color: 'bg-brand-mint' },
 ]
 
+/** What the sidebar shows instead of the filters. */
+type Selection = { kind: 'incident'; id: number } | { kind: 'building'; id: number }
+
 // Pins switch on by themselves from this zoom, until the user flips the switch.
 const PINS_AUTO_ZOOM = 17
 
@@ -39,19 +45,20 @@ export function HeatMapPage() {
   const query = useMemo(() => filtersToQuery(filters), [filters])
 
   const [categories, setCategories] = useState<IncidentCategory[]>([])
+  const [buildings, setBuildings] = useState<Building[]>([])
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   // Bumped by Retry to re-run the fetch effect.
   const [attempt, setAttempt] = useState(0)
   const [sheetOpen, setSheetOpen] = useState(false)
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [selection, setSelection] = useState<Selection | null>(null)
   const [zoom, setZoom] = useState(CAMPUS_ZOOM)
   // null = follow the zoom level; true/false = the user's choice.
   const [pinsChoice, setPinsChoice] = useState<boolean | null>(null)
   const showPins = pinsChoice ?? zoom >= PINS_AUTO_ZOOM
   const asideRef = useRef<HTMLElement>(null)
 
-  const selectIncident = (id: number) => {
-    setSelectedId(id)
+  const select = (next: Selection) => {
+    setSelection(next)
     // Below 860px the sidebar sits under the map, so bring the card into view.
     if (window.matchMedia('(max-width: 859px)').matches) {
       asideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -63,6 +70,10 @@ export function HeatMapPage() {
     fetchCategories().then(
       (result) => !cancelled && setCategories(result),
       () => {}, // the filter just offers "All categories"
+    )
+    fetchBuildings().then(
+      (result) => !cancelled && setBuildings(result),
+      () => {}, // the map just has no building markers
     )
     return () => {
       cancelled = true
@@ -115,6 +126,8 @@ export function HeatMapPage() {
   )
 
   const count = data?.count ?? 0
+  const selectedBuilding =
+    selection?.kind === 'building' ? (buildings.find((b) => b.id === selection.id) ?? null) : null
 
   return (
     <div className="flex flex-1 flex-col min-[860px]:h-[calc(100svh-4rem)] min-[860px]:flex-none min-[860px]:flex-row">
@@ -122,12 +135,19 @@ export function HeatMapPage() {
         ref={asideRef}
         className="order-2 flex shrink-0 flex-col gap-6 border-t-2 border-foreground bg-card p-5 min-[860px]:order-1 min-[860px]:w-[390px] min-[860px]:overflow-y-auto min-[860px]:border-t-0 min-[860px]:border-r-2"
       >
-        {selectedId !== null ? (
+        {selection?.kind === 'incident' ? (
           <IncidentCard
-            key={selectedId}
-            incidentId={selectedId}
-            onBack={() => setSelectedId(null)}
+            key={selection.id}
+            incidentId={selection.id}
+            onBack={() => setSelection(null)}
             onSeverityChange={() => setAttempt((n) => n + 1)}
+          />
+        ) : selectedBuilding ? (
+          <BuildingSummaryCard
+            building={selectedBuilding}
+            query={query}
+            filtersActive={active}
+            onBack={() => setSelection(null)}
           />
         ) : (
           <>
@@ -174,7 +194,18 @@ export function HeatMapPage() {
         <CampusMap className="h-full min-h-0">
           <HeatLayer points={points} />
           <ZoomWatcher onZoom={setZoom} />
-          {showPins && <IncidentPins points={data?.points ?? []} selectedId={selectedId} onSelect={selectIncident} />}
+          <BuildingMarkers
+            buildings={buildings}
+            selectedId={selection?.kind === 'building' ? selection.id : null}
+            onSelect={(id) => select({ kind: 'building', id })}
+          />
+          {showPins && (
+            <IncidentPins
+              points={data?.points ?? []}
+              selectedId={selection?.kind === 'incident' ? selection.id : null}
+              onSelect={(id) => select({ kind: 'incident', id })}
+            />
+          )}
         </CampusMap>
 
         {/* Top-left: severity pills (+ the mobile filter sheet button) */}
@@ -221,6 +252,14 @@ export function HeatMapPage() {
           <div className="mt-1.5 flex justify-between font-mono text-[10px] text-muted-foreground uppercase">
             <span>Few · low</span>
             <span>Many · high</span>
+          </div>
+          <div className="mt-3 flex flex-col gap-1.5 border-t border-line pt-2.5 font-mono text-[10px] uppercase">
+            <span className="flex items-center gap-2">
+              <span className="size-3.5 rounded-[3px] border-2 border-ink bg-brand-orange" /> Incident
+            </span>
+            <span className="flex items-center gap-2">
+              <span className="h-3.5 w-6 rounded-full border-2 border-ink bg-brand-lavender" /> Building · tap for counts
+            </span>
           </div>
         </div>
 
