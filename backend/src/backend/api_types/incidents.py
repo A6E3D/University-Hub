@@ -183,3 +183,16 @@ class IncidentModerationOut(BaseModel):
     id: int
     reference: str
     moderation_status: str
+
+
+class BuildingRef(BaseModel):
+    id: int
+    name: str
+
+
+class BuildingSummaryOut(BaseModel):
+    """GET /incidents/summary. Counts only - never reporter ids or names."""
+
+    building: BuildingRef
+    total_reports: int
+    unique_reporters: int

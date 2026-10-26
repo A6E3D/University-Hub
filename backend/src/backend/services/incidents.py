@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api_types.incidents import (
     AdminIncidentOut,
+    BuildingRef,
+    BuildingSummaryOut,
     HeatmapOut,
     HeatmapPoint,
     IncidentCreate,
@@ -286,3 +288,22 @@ async def delete_report(db: AsyncSession, report_id: int) -> None:
     # Votes go with it (ON DELETE CASCADE).
     await db.delete(report)
     await db.commit()
+
+
+async def building_summary(db: AsyncSession, building_id: int, filters: IncidentFilters) -> BuildingSummaryOut:
+    building = await db.get(Building, building_id)
+    if building is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Building not found")
+
+    # Anonymous reports count toward both numbers; only the counts leave here.
+    total, unique = (
+        await db.execute(
+            apply_filters(
+                select(func.count(), func.count(func.distinct(IncidentReport.reporter_id))),
+                filters,
+            ).where(IncidentReport.building_id == building_id)
+        )
+    ).one()
+    return BuildingSummaryOut(
+        building=BuildingRef(id=building.id, name=building.name), total_reports=total, unique_reporters=unique
+    )

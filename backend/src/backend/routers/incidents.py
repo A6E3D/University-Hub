@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api_types.incidents import (
     AdminIncidentOut,
+    BuildingSummaryOut,
     HeatmapOut,
     IncidentCategoryOut,
     IncidentCreate,
@@ -77,6 +78,15 @@ async def get_heatmap(
     db: AsyncSession = Depends(get_db),
 ) -> HeatmapOut:
     return await service.heatmap(db, filters)
+
+
+@router.get("/summary", response_model=BuildingSummaryOut)
+async def get_building_summary(
+    building_id: int,
+    filters: IncidentFilters = Depends(incident_filters),
+    db: AsyncSession = Depends(get_db),
+) -> BuildingSummaryOut:
+    return await service.building_summary(db, building_id, filters)
 
 
 # `/{report_id}` routes stay last, after every fixed path like /heatmap.
