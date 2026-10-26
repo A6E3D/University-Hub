@@ -25,6 +25,12 @@ DEMO_TAG = "[demo]"
 DEMO_COUNT = 30
 DEMO_BUILDINGS = ("Thorvaldson Building", "Arts Building", "Murray Library")
 DEMO_SPOTS = ("main entrance", "2nd floor hallway", "east stairwell", "basement", "washrooms", "loading dock")
+# AT-2.3A setup: one building with 25 reports from one account and 1 report
+# each from five others -> "30 reports from 6 unique reporters".
+AT_23A_BUILDING = "Engineering Building"
+AT_23A_REPEAT_COUNT = 25
+AT_23A_OTHER_REPORTERS = 5
+
 DEMO_DESCRIPTIONS = {
     "Maintenance": [
         "Ceiling tile is leaking water onto the floor.",
@@ -58,6 +64,7 @@ async def seed(db: AsyncSession, admin: User | None) -> None:
             )
         )
     await _seed_demo_reports(db, admin)
+    await _seed_unique_reporters_scenario(db, admin)
 
 
 async def _seed_demo_reports(db: AsyncSession, admin: User | None) -> None:
@@ -107,6 +114,58 @@ async def _seed_demo_reports(db: AsyncSession, admin: User | None) -> None:
                 # Scatter around the building so the heat map has some spread.
                 latitude=building.latitude + rng.uniform(-0.0004, 0.0004),
                 longitude=building.longitude + rng.uniform(-0.0006, 0.0006),
+                report_type="form",
+                moderation_status="approved",
+            )
+        )
+
+
+async def _seed_unique_reporters_scenario(db: AsyncSession, admin: User | None) -> None:
+    if admin is None:
+        return
+    building = await db.scalar(select(Building).where(Building.name == AT_23A_BUILDING))
+    if building is None:
+        print(f"  incidents: {AT_23A_BUILDING} missing, skipping the AT-2.3A scenario")
+        return
+    existing = await db.scalar(
+        select(func.count())
+        .select_from(IncidentReport)
+        .where(IncidentReport.building_id == building.id, IncidentReport.location_text.startswith(DEMO_TAG))
+    )
+    if existing:
+        return
+
+    others = list(
+        (
+            await db.scalars(
+                select(User.id).where(User.id != admin.id).order_by(User.created_at).limit(AT_23A_OTHER_REPORTERS)
+            )
+        ).all()
+    )
+    if len(others) < AT_23A_OTHER_REPORTERS:
+        print(
+            f"  incidents: AT-2.3A scenario needs {AT_23A_OTHER_REPORTERS + 1} profiles, found {len(others) + 1} - "
+            f"sign in with {AT_23A_OTHER_REPORTERS - len(others)} more account(s) and re-run"
+        )
+        return
+
+    category = await db.scalar(select(IncidentCategory).where(IncidentCategory.name == "Maintenance"))
+    rng = random.Random(23)
+    now = datetime.now(UTC)
+    for reporter_id in [admin.id] * AT_23A_REPEAT_COUNT + others:
+        db.add(
+            IncidentReport(
+                reporter_id=reporter_id,
+                is_anonymous=False,
+                category_id=category.id,
+                reported_severity="medium",
+                severity="medium",
+                description="Broken heating in the lecture hall, it's freezing.",
+                occurred_at=now - timedelta(days=rng.uniform(0, 14)),
+                location_text=f"{DEMO_TAG} lecture hall",
+                building_id=building.id,
+                latitude=building.latitude + rng.uniform(-0.0003, 0.0003),
+                longitude=building.longitude + rng.uniform(-0.0004, 0.0004),
                 report_type="form",
                 moderation_status="approved",
             )
