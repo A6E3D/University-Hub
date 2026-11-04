@@ -2,6 +2,7 @@
 // these: an event (pink, mint when live) or an open incident (orange).
 import type { EventCard } from '@/features/events/types'
 import type { HeatmapResponse } from '@/features/incidents/types'
+import type { Building } from '@/types/building'
 
 export type IncidentPoint = HeatmapResponse['points'][number]
 
@@ -41,4 +42,18 @@ export function matchesSearch(item: DashboardItem, query: string): boolean {
       ? [item.event.title, item.event.club.name, item.event.building_name, item.event.location_text]
       : [item.incident.category, item.incident.building_name, item.incident.location_text]
   return fields.some((field) => field?.toLowerCase().includes(q))
+}
+
+export function nearestBuilding(buildings: Building[], [lat, lng]: [number, number]): Building | null {
+  let best: Building | null = null
+  let bestDistance = Infinity
+  for (const b of buildings) {
+    // Longitude degrees are ~0.6 the length of latitude degrees up here.
+    const d = Math.hypot(b.latitude - lat, (b.longitude - lng) * 0.6)
+    if (d < bestDistance) {
+      bestDistance = d
+      best = b
+    }
+  }
+  return best
 }
