@@ -3,8 +3,9 @@
 // incident - with a cream ring, a pulse and an accuracy circle, plus the
 // locate-me button that flies the map to it.
 import L from 'leaflet'
-import { useMemo } from 'react'
-import { Circle, Marker } from 'react-leaflet'
+import { useEffect, useMemo, useRef } from 'react'
+import { Circle, Marker, useMap, useMapEvents } from 'react-leaflet'
+import { isOnCampus } from '@/lib/campus'
 import { cn } from '@/lib/utils'
 import type { CurrentLocation } from './use-current-location'
 
@@ -42,30 +43,81 @@ export function MyLocationMarker({ location }: { location: CurrentLocation }) {
   )
 }
 
+/** Street level - close enough to see which entrance you're at. */
+export const FOLLOW_ZOOM = 17
+
+type FollowUserProps = {
+  location: CurrentLocation
+  following: boolean
+  /** Bumped by Re-center: fly back even if we never stopped following
+   * (a scroll-zoom around the cursor can drift the map off you). */
+  recenterKey: number
+  /** The user dragged the map themselves - stop following. */
+  onUserMove: () => void
+}
+
+/** While `following`, keeps the map centred on you (only on campus - the map
+ * is bounded to it). Zooming is fine; dragging hands control to the user. */
+export function FollowUser({ location, following, recenterKey, onUserMove }: FollowUserProps) {
+  const map = useMap()
+  // Fly (and zoom in) when following starts; after that just glide along.
+  const locked = useRef(false)
+  const lastRecenter = useRef(recenterKey)
+
+  useMapEvents({ dragstart: onUserMove })
+
+  useEffect(() => {
+    if (!following) {
+      locked.current = false
+      return
+    }
+    if (lastRecenter.current !== recenterKey) {
+      lastRecenter.current = recenterKey
+      locked.current = false
+    }
+    const here = location.position
+    if (!here || !isOnCampus(here)) return
+    if (!locked.current) {
+      map.flyTo(here, Math.max(map.getZoom(), FOLLOW_ZOOM), { duration: 0.8 })
+      locked.current = true
+    } else {
+      map.panTo(here, { animate: true })
+    }
+  }, [map, following, recenterKey, location.position])
+
+  return null
+}
+
 const TITLE: Record<CurrentLocation['status'], string> = {
   locating: 'Finding your location…',
-  found: 'Go to my location',
+  found: 'Re-center on my location',
   denied: 'Location is blocked - allow it in your browser settings',
   unavailable: "Your location isn't available",
 }
 
-export function LocateButton({ location, onLocate }: { location: CurrentLocation; onLocate: () => void }) {
-  const ready = location.position !== null
+type RecenterButtonProps = { location: CurrentLocation; following: boolean; onRecenter: () => void }
+
+/** A plain ◎ while following; a "Re-center" pill once the user has moved away. */
+export function RecenterButton({ location, following, onRecenter }: RecenterButtonProps) {
+  const ready = location.position !== null && isOnCampus(location.position)
+  const title = !ready && location.position ? "You're not on campus" : TITLE[location.status]
   return (
     <button
       type="button"
-      onClick={onLocate}
+      onClick={onRecenter}
       disabled={!ready}
-      title={location.testing ? 'Go to my location (testing: Place Riel)' : TITLE[location.status]}
-      aria-label={TITLE[location.status]}
+      aria-pressed={following}
+      title={location.testing ? `${title} (testing: Place Riel)` : title}
+      aria-label={title}
       // Sits just above Leaflet's bottom-right zoom control.
       className={cn(
-        'absolute right-[10px] bottom-[104px] z-[1000] grid size-[34px] place-items-center rounded-md border-2 border-foreground bg-card text-lg shadow-hard',
-        ready ? 'hover:bg-brand-yellow hover:text-ink' : 'cursor-not-allowed text-muted-foreground',
+        'absolute right-[10px] bottom-[104px] z-[1000] flex h-[34px] items-center justify-center gap-1.5 rounded-md border-2 border-foreground text-lg shadow-hard',
+        following && ready ? 'w-[34px] bg-brand-magenta text-cream' : 'bg-card px-2.5',
+        ready ? 'hover:bg-brand-yellow hover:text-ink' : 'w-[34px] cursor-not-allowed text-muted-foreground',
         location.status === 'locating' && 'animate-pulse',
       )}
     >
-      ◎
+      ◎{ready && !following && <span className="text-eyebrow text-[11px]">Re-center</span>}
     </button>
   )
 }

@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { ActivityList } from '@/features/dashboard/activity-list'
 import { DashboardPins } from '@/features/dashboard/dashboard-pins'
 import { EventPanel } from '@/features/dashboard/event-panel'
-import { LocateButton, MyLocationMarker } from '@/features/dashboard/my-location'
+import { FOLLOW_ZOOM, FollowUser, MyLocationMarker, RecenterButton } from '@/features/dashboard/my-location'
 import { matchesFilter, matchesSearch, type DashboardFilter } from '@/features/dashboard/items'
 import { FilterChips, MapLegend } from '@/features/dashboard/map-overlays'
 import { DraftPin, QuickReport } from '@/features/dashboard/quick-report'
@@ -61,6 +61,14 @@ export function DashboardPage() {
 
   const [filter, setFilter] = useState<DashboardFilter>('all')
   const [query, setQuery] = useState('')
+  // Follow the user by default - unless we were sent here to look at a
+  // specific incident, which the map pans to instead.
+  const [following, setFollowing] = useState(() => !params.has('incident'))
+  const [recenterKey, setRecenterKey] = useState(0)
+  const recenter = () => {
+    setFollowing(true)
+    setRecenterKey((n) => n + 1)
+  }
   const [selectedKey, setSelectedKey] = useState<string | null>(() => {
     const id = params.get('incident')
     return id ? `i${id}` : null
@@ -100,10 +108,8 @@ export function DashboardPage() {
   const select = (key: string) => {
     setDraft(null)
     setSelectedKey(key)
-  }
-
-  const locate = () => {
-    if (location.position) mapRef.current?.flyTo(location.position, Math.max(mapRef.current.getZoom(), 17))
+    // The map pans to the pin, so stop following until Re-center.
+    setFollowing(false)
   }
 
   /** "Incident here" means where you're standing: your location when it's on
@@ -113,7 +119,7 @@ export function DashboardPage() {
     const here = location.position
     if (here && isOnCampus(here)) {
       setDraft(here)
-      mapRef.current?.flyTo(here, Math.max(mapRef.current.getZoom(), 17))
+      mapRef.current?.flyTo(here, Math.max(mapRef.current.getZoom(), FOLLOW_ZOOM))
       return
     }
     const c = mapRef.current?.getCenter()
@@ -191,12 +197,18 @@ export function DashboardPage() {
             onSelect={select}
           />
           <MyLocationMarker location={location} />
+          <FollowUser
+            location={location}
+            following={following}
+            recenterKey={recenterKey}
+            onUserMove={() => setFollowing(false)}
+          />
           {draft && <DraftPin position={draft} onMove={setDraft} />}
         </CampusMap>
 
         {!draft && <FilterChips value={filter} onChange={setFilter} heat={heat} onHeatChange={setHeat} />}
         <MapLegend />
-        <LocateButton location={location} onLocate={locate} />
+        <RecenterButton location={location} following={following} onRecenter={recenter} />
 
         {!draft && (
           <div className="absolute bottom-6 left-1/2 z-[1000] flex -translate-x-1/2 gap-3">
