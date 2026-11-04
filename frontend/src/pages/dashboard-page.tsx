@@ -6,18 +6,21 @@ import type { Map as LeafletMap } from 'leaflet'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMap, useMapEvents } from 'react-leaflet'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { toast } from 'sonner'
 import { CampusMap } from '@/components/map/campus-map'
 import { Input } from '@/components/ui/input'
 import { ActivityList } from '@/features/dashboard/activity-list'
 import { DashboardPins } from '@/features/dashboard/dashboard-pins'
 import { EventPanel } from '@/features/dashboard/event-panel'
+import { LocateButton, MyLocationMarker } from '@/features/dashboard/my-location'
 import { matchesFilter, matchesSearch, type DashboardFilter } from '@/features/dashboard/items'
 import { FilterChips, MapLegend } from '@/features/dashboard/map-overlays'
 import { DraftPin, QuickReport } from '@/features/dashboard/quick-report'
+import { useCurrentLocation } from '@/features/dashboard/use-current-location'
 import { useDashboardData } from '@/features/dashboard/use-dashboard-data'
 import { HeatLayer } from '@/features/incidents/components/heat-layer'
 import { IncidentCard } from '@/features/incidents/components/incident-card'
-import { CAMPUS_CENTER } from '@/lib/campus'
+import { CAMPUS_CENTER, isOnCampus } from '@/lib/campus'
 import { useProfile } from '@/providers/profile-provider'
 
 /** Hands the Leaflet map instance up, so "Incident here" can start at its centre. */
@@ -40,6 +43,7 @@ export function DashboardPage() {
   const navigate = useNavigate()
   const { isAdmin, isClubAdmin } = useProfile()
   const { items, buildings, loading, error, reload } = useDashboardData()
+  const location = useCurrentLocation()
 
   // ?heat=1 turns the heat map on; ?incident=ID opens that incident (links
   // from the incidents table).
@@ -98,10 +102,24 @@ export function DashboardPage() {
     setSelectedKey(key)
   }
 
+  const locate = () => {
+    if (location.position) mapRef.current?.flyTo(location.position, Math.max(mapRef.current.getZoom(), 17))
+  }
+
+  /** "Incident here" means where you're standing: your location when it's on
+   * campus, otherwise the middle of the map (drag the pin from there). */
   const startQuickReport = () => {
-    const c = mapRef.current?.getCenter()
     setSelectedKey(null)
+    const here = location.position
+    if (here && isOnCampus(here)) {
+      setDraft(here)
+      mapRef.current?.flyTo(here, Math.max(mapRef.current.getZoom(), 17))
+      return
+    }
+    const c = mapRef.current?.getCenter()
     setDraft(c ? [c.lat, c.lng] : [CAMPUS_CENTER[0], CAMPUS_CENTER[1]])
+    if (here) toast("You're not on campus - drag the pin to where it happened.")
+    else if (location.status === 'denied') toast('Location is blocked - drag the pin to where it happened.')
   }
 
   let panel: React.ReactNode
@@ -172,11 +190,13 @@ export function DashboardPage() {
             hoverKey={hoverKey}
             onSelect={select}
           />
+          <MyLocationMarker location={location} />
           {draft && <DraftPin position={draft} onMove={setDraft} />}
         </CampusMap>
 
         {!draft && <FilterChips value={filter} onChange={setFilter} heat={heat} onHeatChange={setHeat} />}
         <MapLegend />
+        <LocateButton location={location} onLocate={locate} />
 
         {!draft && (
           <div className="absolute bottom-6 left-1/2 z-[1000] flex -translate-x-1/2 gap-3">
