@@ -1,73 +1,149 @@
-import { Link } from 'react-router-dom'
-import { Page } from '@/components/page'
-import { cn } from '@/lib/utils'
+// Owner: Mir Shabab Hasnat (P0 shared page). The signed-in home is the campus
+// map (Claude Design "University Hub", screen 01 Map dashboard): a side panel
+// that lists what's on, shows the selected pin's details or the quick incident
+// report, and a full-bleed map with filter chips, a legend and quick actions.
+import type { Map as LeafletMap } from 'leaflet'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMap } from 'react-leaflet'
+import { useNavigate } from 'react-router-dom'
+import { CampusMap } from '@/components/map/campus-map'
+import { Input } from '@/components/ui/input'
+import { ActivityList } from '@/features/dashboard/activity-list'
+import { DashboardPins } from '@/features/dashboard/dashboard-pins'
+import { EventPanel } from '@/features/dashboard/event-panel'
+import { matchesFilter, matchesSearch, type DashboardFilter } from '@/features/dashboard/items'
+import { FilterChips, MapLegend } from '@/features/dashboard/map-overlays'
+import { DraftPin, QuickReport } from '@/features/dashboard/quick-report'
+import { useDashboardData } from '@/features/dashboard/use-dashboard-data'
+import { IncidentCard } from '@/features/incidents/components/incident-card'
+import { CAMPUS_CENTER } from '@/lib/campus'
 import { useProfile } from '@/providers/profile-provider'
 
-type HubLink = { to: string; title: string; description: string; tag: string; color: string }
-
-// Colours follow the design's meaning: pink = events, mint = live/map,
-// orange = incidents, lavender = clubs/info, yellow = admin/selected.
-const LINKS: HubLink[] = [
-  { to: '/map', title: 'Campus map', description: "See what's live and where.", tag: 'Map', color: 'bg-brand-mint' },
-  { to: '/events', title: 'Events', description: 'Club events and campus activities.', tag: 'Events', color: 'bg-brand-pink' },
-  { to: '/clubs', title: 'Clubs', description: 'Find a club or request a new one.', tag: 'Clubs', color: 'bg-brand-lavender' },
-  {
-    to: '/incidents/report',
-    title: 'Report an incident',
-    description: 'Something broken? Tell the right people.',
-    tag: 'Incidents',
-    color: 'bg-brand-orange',
-  },
-  {
-    to: '/incidents/map',
-    title: 'Incident heat map',
-    description: 'Where issues are piling up.',
-    tag: 'Incidents',
-    color: 'bg-brand-orange',
-  },
-]
-
-const ADMIN_LINK: HubLink = {
-  to: '/admin',
-  title: 'Admin',
-  description: 'Approve clubs, manage club admins, moderate reports.',
-  tag: 'Admin',
-  color: 'bg-brand-yellow',
+/** Hands the Leaflet map instance up, so "Incident here" can start at its centre. */
+function MapHandle({ onReady }: { onReady: (map: LeafletMap) => void }) {
+  const map = useMap()
+  useEffect(() => onReady(map), [map, onReady])
+  return null
 }
 
-function todayLabel(): string {
-  return new Date().toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' })
-}
+const quickButton =
+  'flex items-center gap-3 rounded-md border-2 border-ink px-5 py-3.5 font-display text-[22px] whitespace-nowrap text-ink uppercase shadow-[5px_5px_0_var(--ink)] active:translate-x-[3px] active:translate-y-[3px] active:shadow-[2px_2px_0_var(--ink)]'
 
 export function DashboardPage() {
-  const { profile, isAdmin } = useProfile()
-  const firstName = profile?.full_name.split(/\s+/)[0]
+  const navigate = useNavigate()
+  const { isAdmin, isClubAdmin } = useProfile()
+  const { items, buildings, loading, error, reload } = useDashboardData()
+
+  const [filter, setFilter] = useState<DashboardFilter>('all')
+  const [query, setQuery] = useState('')
+  const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const [hoverKey, setHoverKey] = useState<string | null>(null)
+  const [draft, setDraft] = useState<[number, number] | null>(null)
+  const mapRef = useRef<LeafletMap | null>(null)
+  const keepMap = useCallback((map: LeafletMap) => {
+    mapRef.current = map
+  }, [])
+
+  const visible = useMemo(
+    () => items.filter((item) => matchesFilter(item, filter) && matchesSearch(item, query)),
+    [items, filter, query],
+  )
+  const selected = items.find((item) => item.key === selectedKey) ?? null
+
+  const select = (key: string) => {
+    setDraft(null)
+    setSelectedKey(key)
+  }
+
+  const startQuickReport = () => {
+    const c = mapRef.current?.getCenter()
+    setSelectedKey(null)
+    setDraft(c ? [c.lat, c.lng] : [CAMPUS_CENTER[0], CAMPUS_CENTER[1]])
+  }
+
+  let panel: React.ReactNode
+  if (draft) {
+    panel = (
+      <QuickReport position={draft} buildings={buildings} onCancel={() => setDraft(null)} onSubmitted={() => setDraft(null)} />
+    )
+  } else if (selected?.kind === 'event') {
+    panel = <EventPanel key={selected.key} event={selected.event} onBack={() => setSelectedKey(null)} />
+  } else if (selected?.kind === 'incident') {
+    panel = (
+      <div className="p-[18px]">
+        <IncidentCard
+          key={selected.key}
+          incidentId={selected.incident.id}
+          onBack={() => setSelectedKey(null)}
+          onSeverityChange={reload}
+        />
+      </div>
+    )
+  } else {
+    panel = (
+      <>
+        <div className="border-b-2 border-foreground p-3">
+          <Input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search events, clubs, buildings, issues…"
+            aria-label="Search the map"
+          />
+        </div>
+        <ActivityList
+          all={items}
+          visible={visible}
+          loading={loading}
+          error={error}
+          query={query}
+          selectedKey={selectedKey}
+          onSelect={select}
+          onHover={setHoverKey}
+          onRetry={reload}
+        />
+      </>
+    )
+  }
 
   return (
-    <Page
-      eyebrow={`${todayLabel()} · Main campus`}
-      title="Around campus now."
-      description={`Welcome back, ${firstName}. Where to?`}
-    >
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {[...LINKS, ...(isAdmin ? [ADMIN_LINK] : [])].map((link) => (
-          <Link
-            key={link.to}
-            to={link.to}
-            className="group flex flex-col overflow-hidden rounded-xl border-2 border-foreground bg-card shadow-hard-lg transition-[transform,box-shadow] outline-none hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard-xl focus-visible:ring-3 focus-visible:ring-ring"
-          >
-            <div className="flex items-center gap-2 border-b-2 border-foreground bg-background px-4 py-2.5">
-              <span className={cn('size-3 rounded-[3px] border-2 border-foreground', link.color)} />
-              <span className="text-eyebrow flex-1">{link.tag}</span>
-              <span className="text-lg leading-none">↗</span>
-            </div>
-            <div className="flex flex-1 flex-col gap-1.5 p-5 group-hover:bg-accent">
-              <div className="text-display text-3xl">{link.title}</div>
-              <p className="text-[15px] text-muted-foreground group-hover:text-accent-foreground">{link.description}</p>
-            </div>
-          </Link>
-        ))}
+    // Fills the viewport under AppShell's 4rem header; on narrow screens the
+    // map stacks on top and the panel scrolls underneath.
+    <div className="flex flex-1 flex-col md:h-[calc(100svh-4rem)] md:flex-row">
+      <aside className="order-2 flex min-h-0 w-full shrink-0 flex-col overflow-y-auto border-t-2 border-foreground bg-card md:order-none md:w-[390px] md:border-t-0 md:border-r-2">
+        {panel}
+      </aside>
+
+      <div className="relative order-1 h-[60svh] min-w-0 flex-1 md:h-auto">
+        <CampusMap className="absolute inset-0 h-full min-h-0">
+          <MapHandle onReady={keepMap} />
+          <DashboardPins
+            items={draft ? [] : visible}
+            selectedKey={selectedKey}
+            hoverKey={hoverKey}
+            onSelect={select}
+          />
+          {draft && <DraftPin position={draft} onMove={setDraft} />}
+        </CampusMap>
+
+        {!draft && <FilterChips value={filter} onChange={setFilter} />}
+        <MapLegend />
+
+        {!draft && (
+          <div className="absolute bottom-6 left-1/2 z-[1000] flex -translate-x-1/2 gap-3">
+            <button type="button" onClick={startQuickReport} className={`${quickButton} bg-brand-orange`}>
+              <span className="grid size-[26px] place-items-center rounded-[4px] bg-ink text-[17px] text-brand-orange">!</span>
+              Incident here
+            </button>
+            {(isAdmin || isClubAdmin) && (
+              <button type="button" onClick={() => navigate('/events/new')} className={`${quickButton} bg-brand-pink`}>
+                <span className="grid size-[26px] place-items-center rounded-full bg-ink text-[19px] text-brand-pink">+</span>
+                New event
+              </button>
+            )}
+          </div>
+        )}
       </div>
-    </Page>
+    </div>
   )
 }
