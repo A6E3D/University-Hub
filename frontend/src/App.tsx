@@ -16,6 +16,7 @@ import { ManageEventsPage } from '@/features/events/pages/manage-events-page'
 import { MyEventsPage } from '@/features/events/pages/my-events-page'
 import { NewEventPage } from '@/features/events/pages/new-event-page'
 import { HeatMapPage } from '@/features/incidents/pages/heat-map-page'
+import { IncidentsPage } from '@/features/incidents/pages/incidents-page'
 import { MyReportsPage } from '@/features/incidents/pages/my-reports-page'
 import { ReportIncidentPage } from '@/features/incidents/pages/report-incident-page'
 import { CampusMapPage } from '@/features/map/pages/campus-map-page'
@@ -53,6 +54,7 @@ function App() {
             <Route path="/map" element={<CampusMapPage />} />
 
             {/* Incidents - Shabab */}
+            <Route path="/incidents" element={<IncidentsPage />} />
             <Route path="/incidents/report" element={<ReportIncidentPage />} />
             <Route path="/incidents/map" element={<HeatMapPage />} />
             <Route path="/incidents/mine" element={<MyReportsPage />} />
