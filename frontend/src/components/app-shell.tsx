@@ -145,9 +145,13 @@ export function AppShell() {
         <div className="ml-auto flex items-stretch">
           <Link
             to="/incidents/report"
-            className="hidden items-center gap-3 border-l-2 border-foreground bg-foreground px-5 text-[15px] font-semibold whitespace-nowrap text-background hover:bg-destructive hover:text-cream md:flex"
+            // Always visible (the mobile menu has no report entry), just
+            // shorter on small screens.
+            className="flex items-center gap-2 border-l-2 border-foreground bg-foreground px-3 text-[15px] font-semibold whitespace-nowrap text-background hover:bg-destructive hover:text-cream sm:gap-3 sm:px-5"
           >
-            Report incident <span className="text-xl leading-none">↗</span>
+            <span className="sm:hidden">Report</span>
+            <span className="hidden sm:inline">Report incident</span>
+            <span className="text-xl leading-none">↗</span>
           </Link>
           <div className="flex items-center border-l-2 border-foreground px-3">
             <DropdownMenu>
