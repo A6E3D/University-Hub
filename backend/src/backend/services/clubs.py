@@ -1,1 +1,241 @@
-"""Club business logic. Owner: Muhammad Abeed Hassan (see docs/team-plan.md §3.3)."""
+"""Business logic for club requests, the directory and admin review (US-3.4).
+
+Owner: Muhammad Abeed Hassan (see docs/team-plan.md §3.3).
+"""
+
+from datetime import date, datetime, timezone
+
+from fastapi import HTTPException, status
+from sqlalchemy import case, func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.api_types.clubs import (
+    ClubRequestCreate,
+    ClubRequestOut,
+    ClubSummaryOut,
+    ExecutiveOut,
+    UserRef,
+)
+from backend.models import Club, ClubMember, User
+
+FOUNDER_TITLE = "Founder"
+
+
+def _field_error(index: int, message: str) -> HTTPException:
+    """422 in FastAPI's own shape, so the frontend can map it to the field."""
+    return HTTPException(
+        status_code=422,
+        detail=[
+            {
+                "loc": ["body", "executives", index, "email"],
+                "msg": message,
+                "type": "value_error",
+            }
+        ],
+    )
+
+
+async def create_club_request(db: AsyncSession, requester: User, body: ClubRequestCreate) -> Club:
+    existing = await db.scalar(select(Club).where(func.lower(Club.name) == body.name.lower()))
+    # A requester may resubmit their own rejected request; any other clash is a 409.
+    if existing is not None and not (
+        existing.status == "rejected" and existing.requested_by == requester.id
+    ):
+        raise HTTPException(status.HTTP_409_CONFLICT, "A club with that name already exists")
+
+    emails = [e.email for e in body.executives]
+    seen: set[str] = set()
+    for i, email in enumerate(emails):
+        if email in seen:
+            raise _field_error(i, f"{email} is listed more than once")
+        seen.add(email)
+
+    users = (
+        await db.scalars(select(User).where(func.lower(User.email).in_(emails)))
+    ).all()
+    by_email = {u.email.lower(): u for u in users}
+    for i, email in enumerate(emails):
+        if email not in by_email:
+            raise _field_error(i, f"No user is registered with the email {email}")
+
+    if existing is None:
+        club = Club(
+            name=body.name,
+            description=body.description,
+            category=body.category,
+            status="pending",
+            requested_by=requester.id,
+        )
+        db.add(club)
+        await db.flush()
+    else:
+        club = existing
+        club.name = body.name
+        club.description = body.description
+        club.category = body.category
+        club.status = "pending"
+        club.rejection_reason = None
+        club.reviewed_by = None
+        club.reviewed_at = None
+        for member in (
+            await db.scalars(select(ClubMember).where(ClubMember.club_id == club.id))
+        ).all():
+            await db.delete(member)
+        await db.flush()
+
+    for e in body.executives:
+        db.add(
+            ClubMember(
+                club_id=club.id,
+                user_id=by_email[e.email].id,
+                role="executive",
+                title=e.title or None,
+            )
+        )
+    if requester.email.lower() not in by_email:
+        db.add(ClubMember(club_id=club.id, user_id=requester.id, role="executive", title=FOUNDER_TITLE))
+
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "A club with that name already exists")
+    await db.refresh(club)
+    return club
+
+
+async def list_approved_clubs(
+    db: AsyncSession, q: str | None, category: str | None
+) -> list[ClubSummaryOut]:
+    query = (
+        select(
+            Club,
+            func.count(ClubMember.user_id).label("member_count"),
+            func.count(case((ClubMember.role == "executive", 1))).label("executive_count"),
+        )
+        .outerjoin(ClubMember, ClubMember.club_id == Club.id)
+        .where(Club.status == "approved")
+        .group_by(Club.id)
+        .order_by(Club.name)
+    )
+    if q and q.strip():
+        term = q.strip()
+        query = query.where(
+            or_(
+                Club.name.icontains(term, autoescape=True),
+                Club.description.icontains(term, autoescape=True),
+            )
+        )
+    if category:
+        query = query.where(Club.category == category)
+
+    rows = (await db.execute(query)).all()
+    return [
+        ClubSummaryOut(
+            id=club.id,
+            name=club.name,
+            category=club.category,
+            description=club.description,
+            member_count=members,
+            executive_count=execs,
+        )
+        for club, members, execs in rows
+    ]
+
+
+async def to_request_out(db: AsyncSession, clubs: list[Club]) -> list[ClubRequestOut]:
+    """Serialise clubs with requester + executives using two queries total."""
+    if not clubs:
+        return []
+    club_ids = [c.id for c in clubs]
+    requester_ids = {c.requested_by for c in clubs}
+
+    requesters = {
+        u.id: u for u in (await db.scalars(select(User).where(User.id.in_(requester_ids)))).all()
+    }
+    exec_rows = (
+        await db.execute(
+            select(ClubMember, User)
+            .join(User, User.id == ClubMember.user_id)
+            .where(ClubMember.club_id.in_(club_ids), ClubMember.role == "executive")
+            .order_by(ClubMember.joined_on, User.full_name)
+        )
+    ).all()
+    execs: dict[int, list[ExecutiveOut]] = {}
+    for member, user in exec_rows:
+        execs.setdefault(member.club_id, []).append(
+            ExecutiveOut(
+                user_id=user.id, full_name=user.full_name, email=user.email, title=member.title
+            )
+        )
+
+    out: list[ClubRequestOut] = []
+    for c in clubs:
+        r = requesters[c.requested_by]
+        out.append(
+            ClubRequestOut(
+                id=c.id,
+                name=c.name,
+                category=c.category,
+                description=c.description,
+                status=c.status,
+                rejection_reason=c.rejection_reason,
+                requested_by=UserRef(id=r.id, full_name=r.full_name, email=r.email),
+                executives=execs.get(c.id, []),
+                created_at=c.created_at,
+            )
+        )
+    return out
+
+
+async def list_my_requests(db: AsyncSession, user: User) -> list[ClubRequestOut]:
+    clubs = (
+        await db.scalars(
+            select(Club).where(Club.requested_by == user.id).order_by(Club.created_at.desc(), Club.id.desc())
+        )
+    ).all()
+    return await to_request_out(db, list(clubs))
+
+
+async def list_requests_by_status(db: AsyncSession, review_status: str) -> list[ClubRequestOut]:
+    # Pending: oldest first (work the queue in order). Others: newest first.
+    order = (
+        (Club.created_at.asc(), Club.id.asc())
+        if review_status == "pending"
+        else (Club.created_at.desc(), Club.id.desc())
+    )
+    clubs = (await db.scalars(select(Club).where(Club.status == review_status).order_by(*order))).all()
+    return await to_request_out(db, list(clubs))
+
+
+async def _get_pending(db: AsyncSession, club_id: int) -> Club:
+    club = await db.get(Club, club_id)
+    if club is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Club request not found")
+    if club.status != "pending":
+        raise HTTPException(status.HTTP_409_CONFLICT, f"This request was already {club.status}")
+    return club
+
+
+async def approve_request(db: AsyncSession, admin: User, club_id: int) -> ClubRequestOut:
+    club = await _get_pending(db, club_id)
+    club.status = "approved"
+    club.ratified_on = date.today()
+    club.reviewed_by = admin.id
+    club.reviewed_at = datetime.now(timezone.utc)
+    club.rejection_reason = None
+    await db.commit()
+    await db.refresh(club)
+    return (await to_request_out(db, [club]))[0]
+
+
+async def reject_request(db: AsyncSession, admin: User, club_id: int, reason: str) -> ClubRequestOut:
+    club = await _get_pending(db, club_id)
+    club.status = "rejected"
+    club.rejection_reason = reason
+    club.reviewed_by = admin.id
+    club.reviewed_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(club)
+    return (await to_request_out(db, [club]))[0]
