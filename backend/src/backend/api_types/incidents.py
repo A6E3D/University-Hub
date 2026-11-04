@@ -126,6 +126,22 @@ class HeatmapPoint(BaseModel):
     occurred_at: datetime
 
 
+class IncidentListItem(BaseModel):
+    """One approved report in GET /incidents (the community incidents table)."""
+
+    id: int
+    reference: str
+    category: str
+    severity: Severity
+    description: str
+    occurred_at: datetime
+    building_name: str | None
+    location_text: str | None
+    resolution_status: str
+    # The original report plus everyone who said "I see this too".
+    reports: int
+
+
 class HeatmapOut(BaseModel):
     count: int
     points: list[HeatmapPoint]

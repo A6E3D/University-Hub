@@ -17,6 +17,7 @@ from backend.api_types.incidents import (
     IncidentCreate,
     IncidentDetailOut,
     IncidentFilters,
+    IncidentListItem,
     MyIncidentOut,
     VoteOut,
     incident_reference,
@@ -166,6 +167,38 @@ async def heatmap(db: AsyncSession, filters: IncidentFilters) -> HeatmapOut:
         ) in (await db.execute(query)).all()
     ]
     return HeatmapOut(count=len(points), points=points)
+
+
+async def list_approved(db: AsyncSession, filters: IncidentFilters) -> list[IncidentListItem]:
+    upvotes = (
+        select(func.count())
+        .select_from(IncidentVote)
+        .where(IncidentVote.report_id == IncidentReport.id, IncidentVote.value == 1)
+        .correlate(IncidentReport)
+        .scalar_subquery()
+    )
+    query = apply_filters(
+        select(IncidentReport, IncidentCategory.name, Building.name, upvotes)
+        .join(IncidentCategory, IncidentCategory.id == IncidentReport.category_id)
+        .outerjoin(Building, Building.id == IncidentReport.building_id)
+        .order_by(IncidentReport.occurred_at.desc()),
+        filters,
+    )
+    return [
+        IncidentListItem(
+            id=report.id,
+            reference=incident_reference(report.id),
+            category=category_name,
+            severity=report.severity,
+            description=report.description,
+            occurred_at=report.occurred_at,
+            building_name=building_name,
+            location_text=report.location_text,
+            resolution_status=report.resolution_status,
+            reports=1 + up,
+        )
+        for report, category_name, building_name, up in (await db.execute(query)).all()
+    ]
 
 
 def severity_from_votes(reported_severity: str, score: int) -> str:

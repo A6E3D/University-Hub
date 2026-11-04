@@ -26,6 +26,21 @@ export type IncidentCreated = {
   moderation_status: ModerationStatus
 }
 
+/** GET /incidents - approved reports for the community table. */
+export type IncidentListItem = {
+  id: number
+  reference: string
+  category: string
+  severity: Severity
+  description: string
+  occurred_at: string
+  building_name: string | null
+  location_text: string | null
+  resolution_status: ResolutionStatus
+  /** The original report plus everyone who said "I see this too". */
+  reports: number
+}
+
 /** GET /incidents/heatmap */
 export type HeatmapResponse = {
   count: number
