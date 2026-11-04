@@ -15,6 +15,7 @@ from backend.api_types.incidents import (
     IncidentCreated,
     IncidentDetailOut,
     IncidentFilters,
+    IncidentListItem,
     IncidentModerationOut,
     MyIncidentOut,
     Severity,
@@ -70,6 +71,15 @@ def incident_filters(
             detail=[{"loc": ["query", "to"], "msg": "'to' must be on or after 'from'", "type": "value_error"}],
         )
     return IncidentFilters(category_id=category_id, severity=severity, from_=from_, to=to)
+
+
+@router.get("", response_model=list[IncidentListItem])
+async def list_incidents(
+    filters: IncidentFilters = Depends(incident_filters),
+    db: AsyncSession = Depends(get_db),
+) -> list[IncidentListItem]:
+    """Approved reports, newest first, with the same filters as the heat map."""
+    return await service.list_approved(db, filters)
 
 
 @router.get("/heatmap", response_model=HeatmapOut)

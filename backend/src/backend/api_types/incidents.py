@@ -38,6 +38,8 @@ class IncidentCreate(BaseModel):
     building_id: int | None = None
     location_text: str | None = Field(default=None, max_length=200)
     is_anonymous: bool = False
+    # "quick" = dropped straight from the map dashboard, "form" = full report page.
+    report_type: Literal["quick", "form"] = "form"
 
     @field_validator("occurred_at")
     @classmethod
@@ -117,6 +119,27 @@ class HeatmapPoint(BaseModel):
     severity: Severity
     weight: float
     resolution_status: str
+    # Added for the map dashboard's activity list (additive, §3.4 rule 5).
+    category: str
+    building_name: str | None
+    location_text: str | None
+    occurred_at: datetime
+
+
+class IncidentListItem(BaseModel):
+    """One approved report in GET /incidents (the community incidents table)."""
+
+    id: int
+    reference: str
+    category: str
+    severity: Severity
+    description: str
+    occurred_at: datetime
+    building_name: str | None
+    location_text: str | None
+    resolution_status: str
+    # The original report plus everyone who said "I see this too".
+    reports: int
 
 
 class HeatmapOut(BaseModel):

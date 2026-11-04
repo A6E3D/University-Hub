@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.db_helper import get_engine, get_sessionmaker
 from backend.models import Base, User, app_tables
-from backend.seed import buildings, clubs, events, incidents, portfolio
+from backend.seed import buildings, clubs, events, incidents, portfolio, showcase
 
 
 async def _first_admin(db: AsyncSession) -> User | None:
@@ -31,8 +31,9 @@ async def main() -> None:
             )
 
         # Order matters: events need clubs and buildings, and the portfolio
-        # demo builds on clubs and events.
-        for module in (buildings, incidents, clubs, events, portfolio):
+        # demo builds on clubs and events. `showcase` (extra data for every
+        # screen) goes last since it needs the buildings and categories.
+        for module in (buildings, incidents, clubs, events, portfolio, showcase):
             await module.seed(db, admin)
             await db.commit()
             print(f"seeded {module.__name__.rsplit('.', 1)[-1]}")

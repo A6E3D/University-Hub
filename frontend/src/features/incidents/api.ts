@@ -10,6 +10,7 @@ import type {
   IncidentCreate,
   IncidentCreated,
   IncidentDetail,
+  IncidentListItem,
   MyIncident,
   Vote,
   VoteResult,
@@ -29,6 +30,10 @@ export async function createIncident(body: IncidentCreate): Promise<IncidentCrea
 
 export async function fetchMyIncidents(): Promise<MyIncident[]> {
   return (await httpClient.get<MyIncident[]>('/incidents/mine')).data
+}
+
+export async function fetchIncidents(query: HeatmapQuery = {}): Promise<IncidentListItem[]> {
+  return (await httpClient.get<IncidentListItem[]>('/incidents', { params: query })).data
 }
 
 export async function fetchHeatmap(query: HeatmapQuery): Promise<HeatmapResponse> {

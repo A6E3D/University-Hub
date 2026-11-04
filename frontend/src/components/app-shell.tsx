@@ -1,6 +1,6 @@
-import { ChevronDownIcon, MenuIcon } from 'lucide-react'
+import { MenuIcon } from 'lucide-react'
 import { useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { Logo } from '@/components/logo'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -23,16 +23,14 @@ import { useTheme } from '@/providers/theme-provider'
 
 type NavItem = { to: string; label: string }
 
+// The dashboard *is* the campus map, so "Map" goes home rather than to /map.
 const PRIMARY_NAV: NavItem[] = [
-  { to: '/map', label: 'Map' },
+  { to: '/dashboard', label: 'Map' },
   { to: '/events', label: 'Events' },
   { to: '/clubs', label: 'Clubs' },
-]
-
-const INCIDENT_NAV: NavItem[] = [
-  { to: '/incidents/report', label: 'Report an incident' },
-  { to: '/incidents/map', label: 'Heat map' },
-  { to: '/incidents/mine', label: 'My reports' },
+  // The table page links on to My reports and the full report form; the heat
+  // map is a toggle on the dashboard map.
+  { to: '/incidents', label: 'Incidents' },
 ]
 
 const ADMIN_NAV: NavItem = { to: '/admin', label: 'Admin' }
@@ -63,14 +61,12 @@ function pillClass(active: boolean) {
 /** Top nav + page outlet for every signed-in page (docs/team-plan.md §6). */
 export function AppShell() {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
   const { signOut } = useAuth()
   const { profile, isAdmin } = useProfile()
   const { theme, setTheme } = useTheme()
   const [mobileOpen, setMobileOpen] = useState(false)
 
-  const incidentsActive = pathname.startsWith('/incidents')
-  const mobileNav = [...PRIMARY_NAV, ...INCIDENT_NAV, ...(isAdmin ? [ADMIN_NAV] : [])]
+  const mobileNav = [...PRIMARY_NAV, ...(isAdmin ? [ADMIN_NAV] : [])]
 
   const handleSignOut = () => {
     // Navigate first: clearing the session first would trigger
@@ -139,19 +135,6 @@ export function AppShell() {
               {item.label}
             </NavLink>
           ))}
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<button type="button" className={pillClass(incidentsActive)} />}>
-              Incidents
-              <ChevronDownIcon className="size-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              {INCIDENT_NAV.map((item) => (
-                <DropdownMenuItem key={item.to} onClick={() => navigate(item.to)}>
-                  {item.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
           {isAdmin && (
             <NavLink to={ADMIN_NAV.to} className={({ isActive }) => pillClass(isActive)}>
               {ADMIN_NAV.label}
@@ -162,9 +145,13 @@ export function AppShell() {
         <div className="ml-auto flex items-stretch">
           <Link
             to="/incidents/report"
-            className="hidden items-center gap-3 border-l-2 border-foreground bg-foreground px-5 text-[15px] font-semibold whitespace-nowrap text-background hover:bg-destructive hover:text-cream md:flex"
+            // Always visible (the mobile menu has no report entry), just
+            // shorter on small screens.
+            className="flex items-center gap-2 border-l-2 border-foreground bg-foreground px-3 text-[15px] font-semibold whitespace-nowrap text-background hover:bg-destructive hover:text-cream sm:gap-3 sm:px-5"
           >
-            Report incident <span className="text-xl leading-none">↗</span>
+            <span className="sm:hidden">Report</span>
+            <span className="hidden sm:inline">Report incident</span>
+            <span className="text-xl leading-none">↗</span>
           </Link>
           <div className="flex items-center border-l-2 border-foreground px-3">
             <DropdownMenu>
