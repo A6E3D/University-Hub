@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import './index.css'
 import { AdminRoute } from '@/components/admin-route'
 import { AppShell } from '@/components/app-shell'
@@ -15,7 +15,6 @@ import { EventsPage } from '@/features/events/pages/events-page'
 import { ManageEventsPage } from '@/features/events/pages/manage-events-page'
 import { MyEventsPage } from '@/features/events/pages/my-events-page'
 import { NewEventPage } from '@/features/events/pages/new-event-page'
-import { HeatMapPage } from '@/features/incidents/pages/heat-map-page'
 import { IncidentsPage } from '@/features/incidents/pages/incidents-page'
 import { MyReportsPage } from '@/features/incidents/pages/my-reports-page'
 import { ReportIncidentPage } from '@/features/incidents/pages/report-incident-page'
@@ -56,7 +55,8 @@ function App() {
             {/* Incidents - Shabab */}
             <Route path="/incidents" element={<IncidentsPage />} />
             <Route path="/incidents/report" element={<ReportIncidentPage />} />
-            <Route path="/incidents/map" element={<HeatMapPage />} />
+            {/* The heat map is now a toggle on the dashboard map. */}
+            <Route path="/incidents/map" element={<Navigate to="/dashboard?heat=1" replace />} />
             <Route path="/incidents/mine" element={<MyReportsPage />} />
 
             <Route element={<AdminRoute />}>

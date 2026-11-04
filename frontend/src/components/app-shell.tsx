@@ -1,6 +1,6 @@
-import { ChevronDownIcon, MenuIcon } from 'lucide-react'
+import { MenuIcon } from 'lucide-react'
 import { useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { Logo } from '@/components/logo'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -28,12 +28,9 @@ const PRIMARY_NAV: NavItem[] = [
   { to: '/dashboard', label: 'Map' },
   { to: '/events', label: 'Events' },
   { to: '/clubs', label: 'Clubs' },
-]
-
-// Reporting lives on the header button and the map's "Incident here".
-const INCIDENT_NAV: NavItem[] = [
-  { to: '/incidents/map', label: 'Heat map' },
-  { to: '/incidents/mine', label: 'My reports' },
+  // The table page links on to My reports and the full report form; the heat
+  // map is a toggle on the dashboard map.
+  { to: '/incidents', label: 'Incidents' },
 ]
 
 const ADMIN_NAV: NavItem = { to: '/admin', label: 'Admin' }
@@ -64,19 +61,12 @@ function pillClass(active: boolean) {
 /** Top nav + page outlet for every signed-in page (docs/team-plan.md §6). */
 export function AppShell() {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
   const { signOut } = useAuth()
   const { profile, isAdmin } = useProfile()
   const { theme, setTheme } = useTheme()
   const [mobileOpen, setMobileOpen] = useState(false)
 
-  const incidentsActive = pathname.startsWith('/incidents')
-  const mobileNav = [
-    ...PRIMARY_NAV,
-    { to: '/incidents/report', label: 'Report an incident' },
-    ...INCIDENT_NAV,
-    ...(isAdmin ? [ADMIN_NAV] : []),
-  ]
+  const mobileNav = [...PRIMARY_NAV, ...(isAdmin ? [ADMIN_NAV] : [])]
 
   const handleSignOut = () => {
     // Navigate first: clearing the session first would trigger
@@ -145,19 +135,6 @@ export function AppShell() {
               {item.label}
             </NavLink>
           ))}
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<button type="button" className={pillClass(incidentsActive)} />}>
-              Incidents
-              <ChevronDownIcon className="size-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              {INCIDENT_NAV.map((item) => (
-                <DropdownMenuItem key={item.to} onClick={() => navigate(item.to)}>
-                  {item.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
           {isAdmin && (
             <NavLink to={ADMIN_NAV.to} className={({ isActive }) => pillClass(isActive)}>
               {ADMIN_NAV.label}
