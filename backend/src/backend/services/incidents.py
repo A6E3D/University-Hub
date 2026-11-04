@@ -66,7 +66,7 @@ async def create_report(db: AsyncSession, reporter: User, body: IncidentCreate) 
         building_id=body.building_id,
         latitude=body.latitude,
         longitude=body.longitude,
-        report_type="form",
+        report_type=body.report_type,
         moderation_status="pending",
     )
     db.add(report)

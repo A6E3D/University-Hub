@@ -17,6 +17,7 @@ export type IncidentCreate = {
   building_id?: number | null
   location_text?: string | null
   is_anonymous?: boolean
+  report_type?: 'quick' | 'form'
 }
 
 export type IncidentCreated = {

@@ -38,6 +38,8 @@ class IncidentCreate(BaseModel):
     building_id: int | None = None
     location_text: str | None = Field(default=None, max_length=200)
     is_anonymous: bool = False
+    # "quick" = dropped straight from the map dashboard, "form" = full report page.
+    report_type: Literal["quick", "form"] = "form"
 
     @field_validator("occurred_at")
     @classmethod
