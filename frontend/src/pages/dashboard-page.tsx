@@ -4,7 +4,7 @@
 // report, and a full-bleed map with filter chips, a legend and quick actions.
 import type { Map as LeafletMap } from 'leaflet'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useMap } from 'react-leaflet'
+import { useMap, useMapEvents } from 'react-leaflet'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { CampusMap } from '@/components/map/campus-map'
 import { Input } from '@/components/ui/input'
@@ -24,6 +24,12 @@ import { useProfile } from '@/providers/profile-provider'
 function MapHandle({ onReady }: { onReady: (map: LeafletMap) => void }) {
   const map = useMap()
   useEffect(() => onReady(map), [map, onReady])
+  return null
+}
+
+/** Tapping empty map clears the selection (pin clicks don't bubble up here). */
+function MapBackgroundClick({ onClick }: { onClick: () => void }) {
+  useMapEvents({ click: onClick })
   return null
 }
 
@@ -157,6 +163,8 @@ export function DashboardPage() {
       <div className="relative order-1 h-[60svh] min-w-0 flex-1 md:h-auto">
         <CampusMap className="absolute inset-0 h-full min-h-0">
           <MapHandle onReady={keepMap} />
+          {/* Not during a quick report, so a stray tap can't throw it away. */}
+          {!draft && <MapBackgroundClick onClick={() => setSelectedKey(null)} />}
           {heat && <HeatLayer points={heatPoints} />}
           <DashboardPins
             items={draft ? [] : visible}
