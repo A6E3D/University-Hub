@@ -117,6 +117,11 @@ class HeatmapPoint(BaseModel):
     severity: Severity
     weight: float
     resolution_status: str
+    # Added for the map dashboard's activity list (additive, §3.4 rule 5).
+    category: str
+    building_name: str | None
+    location_text: str | None
+    occurred_at: datetime
 
 
 class HeatmapOut(BaseModel):

@@ -35,6 +35,10 @@ export type HeatmapResponse = {
     severity: Severity
     weight: number
     resolution_status: ResolutionStatus
+    category: string
+    building_name: string | null
+    location_text: string | null
+    occurred_at: string
   }[]
 }
 

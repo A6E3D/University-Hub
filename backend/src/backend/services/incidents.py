@@ -130,7 +130,14 @@ async def heatmap(db: AsyncSession, filters: IncidentFilters) -> HeatmapOut:
             IncidentReport.longitude,
             IncidentReport.severity,
             IncidentReport.resolution_status,
-        ),
+            IncidentCategory.name,
+            Building.name,
+            IncidentReport.location_text,
+            IncidentReport.occurred_at,
+        )
+        .join(IncidentCategory, IncidentCategory.id == IncidentReport.category_id)
+        .outerjoin(Building, Building.id == IncidentReport.building_id)
+        .order_by(IncidentReport.occurred_at.desc()),
         filters,
     )
     points = [
@@ -141,8 +148,22 @@ async def heatmap(db: AsyncSession, filters: IncidentFilters) -> HeatmapOut:
             severity=severity,
             weight=HEAT_WEIGHT[severity],
             resolution_status=resolution_status,
+            category=category,
+            building_name=building_name,
+            location_text=location_text,
+            occurred_at=occurred_at,
         )
-        for id_, lat, lng, severity, resolution_status in (await db.execute(query)).all()
+        for (
+            id_,
+            lat,
+            lng,
+            severity,
+            resolution_status,
+            category,
+            building_name,
+            location_text,
+            occurred_at,
+        ) in (await db.execute(query)).all()
     ]
     return HeatmapOut(count=len(points), points=points)
 
