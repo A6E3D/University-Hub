@@ -1,0 +1,67 @@
+// Owner: Mir Shabab Hasnat. "You are here" on the dashboard map: a lavender
+// dot (neutral info, docs/team-plan.md §6.1) with a pulse and an accuracy
+// circle, plus the locate-me button that flies the map to it.
+import L from 'leaflet'
+import { useMemo } from 'react'
+import { Circle, Marker } from 'react-leaflet'
+import { cn } from '@/lib/utils'
+import type { CurrentLocation } from './use-current-location'
+
+const YOU_ICON = L.divIcon({
+  className: 'uh-marker',
+  html:
+    '<div class="relative size-[18px]">' +
+    '<span class="pointer-events-none absolute inset-0 rounded-full bg-brand-lavender animate-[uh-pulse_1.8s_ease-out_infinite]"></span>' +
+    '<span class="absolute inset-0 rounded-full border-[3px] border-ink bg-brand-lavender shadow-[2px_2px_0_var(--ink)]"></span>' +
+    '</div>',
+  iconSize: [18, 18],
+  iconAnchor: [9, 9],
+})
+
+export function MyLocationMarker({ location }: { location: CurrentLocation }) {
+  // Leaflet paths take real colours, so read the design tokens once.
+  const pathOptions = useMemo(() => {
+    const style = getComputedStyle(document.documentElement)
+    const ink = style.getPropertyValue('--ink').trim()
+    const lavender = style.getPropertyValue('--brand-lavender').trim()
+    return { color: ink, weight: 1.5, fillColor: lavender, fillOpacity: 0.25, interactive: false }
+  }, [])
+
+  if (!location.position) return null
+  return (
+    <>
+      {location.accuracy !== null && location.accuracy < 500 && (
+        <Circle center={location.position} radius={location.accuracy} pathOptions={pathOptions} />
+      )}
+      <Marker position={location.position} icon={YOU_ICON} interactive={false} zIndexOffset={-100} />
+    </>
+  )
+}
+
+const TITLE: Record<CurrentLocation['status'], string> = {
+  locating: 'Finding your location…',
+  found: 'Go to my location',
+  denied: 'Location is blocked - allow it in your browser settings',
+  unavailable: "Your location isn't available",
+}
+
+export function LocateButton({ location, onLocate }: { location: CurrentLocation; onLocate: () => void }) {
+  const ready = location.position !== null
+  return (
+    <button
+      type="button"
+      onClick={onLocate}
+      disabled={!ready}
+      title={location.testing ? 'Go to my location (testing: Place Riel)' : TITLE[location.status]}
+      aria-label={TITLE[location.status]}
+      // Sits just above Leaflet's bottom-right zoom control.
+      className={cn(
+        'absolute right-[10px] bottom-[104px] z-[1000] grid size-[34px] place-items-center rounded-md border-2 border-foreground bg-card text-lg shadow-hard',
+        ready ? 'hover:bg-brand-yellow hover:text-ink' : 'cursor-not-allowed text-muted-foreground',
+        location.status === 'locating' && 'animate-pulse',
+      )}
+    >
+      ◎
+    </button>
+  )
+}
