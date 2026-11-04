@@ -5,7 +5,7 @@
 import type { Map as LeafletMap } from 'leaflet'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMap } from 'react-leaflet'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { CampusMap } from '@/components/map/campus-map'
 import { Input } from '@/components/ui/input'
 import { ActivityList } from '@/features/dashboard/activity-list'
@@ -15,6 +15,7 @@ import { matchesFilter, matchesSearch, type DashboardFilter } from '@/features/d
 import { FilterChips, MapLegend } from '@/features/dashboard/map-overlays'
 import { DraftPin, QuickReport } from '@/features/dashboard/quick-report'
 import { useDashboardData } from '@/features/dashboard/use-dashboard-data'
+import { HeatLayer } from '@/features/incidents/components/heat-layer'
 import { IncidentCard } from '@/features/incidents/components/incident-card'
 import { CAMPUS_CENTER } from '@/lib/campus'
 import { useProfile } from '@/providers/profile-provider'
@@ -34,9 +35,37 @@ export function DashboardPage() {
   const { isAdmin, isClubAdmin } = useProfile()
   const { items, buildings, loading, error, reload } = useDashboardData()
 
+  // ?heat=1 turns the heat map on; ?incident=ID opens that incident (links
+  // from the incidents table).
+  const [params, setParams] = useSearchParams()
+  const heat = params.get('heat') === '1'
+  const setHeat = (on: boolean) =>
+    setParams(
+      (p) => {
+        if (on) p.set('heat', '1')
+        else p.delete('heat')
+        return p
+      },
+      { replace: true },
+    )
+
   const [filter, setFilter] = useState<DashboardFilter>('all')
   const [query, setQuery] = useState('')
-  const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const [selectedKey, setSelectedKey] = useState<string | null>(() => {
+    const id = params.get('incident')
+    return id ? `i${id}` : null
+  })
+  // ?incident= is read once above; drop it so a reload doesn't reopen it.
+  useEffect(() => {
+    if (!params.has('incident')) return
+    setParams(
+      (p) => {
+        p.delete('incident')
+        return p
+      },
+      { replace: true },
+    )
+  }, [params, setParams])
   const [hoverKey, setHoverKey] = useState<string | null>(null)
   const [draft, setDraft] = useState<[number, number] | null>(null)
   const mapRef = useRef<LeafletMap | null>(null)
@@ -49,6 +78,14 @@ export function DashboardPage() {
     [items, filter, query],
   )
   const selected = items.find((item) => item.key === selectedKey) ?? null
+
+  const heatPoints = useMemo(
+    () =>
+      items.flatMap((item): [number, number, number][] =>
+        item.kind === 'incident' ? [[item.latLng[0], item.latLng[1], item.incident.weight]] : [],
+      ),
+    [items],
+  )
 
   const select = (key: string) => {
     setDraft(null)
@@ -117,6 +154,7 @@ export function DashboardPage() {
       <div className="relative order-1 h-[60svh] min-w-0 flex-1 md:h-auto">
         <CampusMap className="absolute inset-0 h-full min-h-0">
           <MapHandle onReady={keepMap} />
+          {heat && <HeatLayer points={heatPoints} />}
           <DashboardPins
             items={draft ? [] : visible}
             selectedKey={selectedKey}
@@ -126,7 +164,7 @@ export function DashboardPage() {
           {draft && <DraftPin position={draft} onMove={setDraft} />}
         </CampusMap>
 
-        {!draft && <FilterChips value={filter} onChange={setFilter} />}
+        {!draft && <FilterChips value={filter} onChange={setFilter} heat={heat} onHeatChange={setHeat} />}
         <MapLegend />
 
         {!draft && (
