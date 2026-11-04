@@ -15,3 +15,7 @@ venv/
 
 # OS
 .DS_Store
+
+# Editor / tool caches
+.asm_cache/
+.vscode/
