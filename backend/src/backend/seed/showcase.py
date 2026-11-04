@@ -100,9 +100,14 @@ PENDING = [
 
 
 async def seed(db: AsyncSession, admin: User | None) -> None:
+    # Viewing needs no admin, so don't make the demo wait for one: without an
+    # admin, the oldest profile owns the showcase data instead.
     if admin is None:
-        print("  showcase: no admin profile, skipping")
-        return
+        admin = await db.scalar(select(User).order_by(User.created_at).limit(1))
+        if admin is None:
+            print("  showcase: no profiles yet - sign in through the app once, then re-run")
+            return
+        print(f"  showcase: no admin yet, using {admin.email} as the owner")
     clubs = await _seed_clubs(db, admin)
     await _seed_events(db, admin, clubs)
     await _seed_incidents(db, admin)
