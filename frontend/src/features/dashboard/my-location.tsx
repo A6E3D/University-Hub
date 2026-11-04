@@ -1,6 +1,7 @@
-// Owner: Mir Shabab Hasnat. "You are here" on the dashboard map: a lavender
-// dot (neutral info, docs/team-plan.md §6.1) with a pulse and an accuracy
-// circle, plus the locate-me button that flies the map to it.
+// Owner: Mir Shabab Hasnat. "You are here" on the dashboard map: a magenta
+// dot - the one brand colour no pin uses, so it never reads as an event or
+// incident - with a cream ring, a pulse and an accuracy circle, plus the
+// locate-me button that flies the map to it.
 import L from 'leaflet'
 import { useMemo } from 'react'
 import { Circle, Marker } from 'react-leaflet'
@@ -10,21 +11,21 @@ import type { CurrentLocation } from './use-current-location'
 const YOU_ICON = L.divIcon({
   className: 'uh-marker',
   html:
-    '<div class="relative size-[18px]">' +
-    '<span class="pointer-events-none absolute inset-0 rounded-full bg-brand-lavender animate-[uh-pulse_1.8s_ease-out_infinite]"></span>' +
-    '<span class="absolute inset-0 rounded-full border-[3px] border-ink bg-brand-lavender shadow-[2px_2px_0_var(--ink)]"></span>' +
+    '<div class="relative size-[24px]">' +
+    '<span class="pointer-events-none absolute inset-0 rounded-full bg-brand-magenta animate-[uh-pulse_1.6s_ease-out_infinite]"></span>' +
+    '<span class="absolute inset-0 rounded-full border-2 border-ink bg-cream shadow-[2px_2px_0_var(--ink)]"></span>' +
+    '<span class="absolute inset-[5px] rounded-full bg-brand-magenta"></span>' +
     '</div>',
-  iconSize: [18, 18],
-  iconAnchor: [9, 9],
+  iconSize: [24, 24],
+  iconAnchor: [12, 12],
 })
 
 export function MyLocationMarker({ location }: { location: CurrentLocation }) {
   // Leaflet paths take real colours, so read the design tokens once.
   const pathOptions = useMemo(() => {
     const style = getComputedStyle(document.documentElement)
-    const ink = style.getPropertyValue('--ink').trim()
-    const lavender = style.getPropertyValue('--brand-lavender').trim()
-    return { color: ink, weight: 1.5, fillColor: lavender, fillOpacity: 0.25, interactive: false }
+    const magenta = style.getPropertyValue('--brand-magenta').trim()
+    return { color: magenta, weight: 1.5, fillColor: magenta, fillOpacity: 0.12, interactive: false }
   }, [])
 
   if (!location.position) return null
