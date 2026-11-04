@@ -23,14 +23,15 @@ import { useTheme } from '@/providers/theme-provider'
 
 type NavItem = { to: string; label: string }
 
+// The dashboard *is* the campus map, so "Map" goes home rather than to /map.
 const PRIMARY_NAV: NavItem[] = [
-  { to: '/map', label: 'Map' },
+  { to: '/dashboard', label: 'Map' },
   { to: '/events', label: 'Events' },
   { to: '/clubs', label: 'Clubs' },
 ]
 
+// Reporting lives on the header button and the map's "Incident here".
 const INCIDENT_NAV: NavItem[] = [
-  { to: '/incidents/report', label: 'Report an incident' },
   { to: '/incidents/map', label: 'Heat map' },
   { to: '/incidents/mine', label: 'My reports' },
 ]
@@ -70,7 +71,12 @@ export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false)
 
   const incidentsActive = pathname.startsWith('/incidents')
-  const mobileNav = [...PRIMARY_NAV, ...INCIDENT_NAV, ...(isAdmin ? [ADMIN_NAV] : [])]
+  const mobileNav = [
+    ...PRIMARY_NAV,
+    { to: '/incidents/report', label: 'Report an incident' },
+    ...INCIDENT_NAV,
+    ...(isAdmin ? [ADMIN_NAV] : []),
+  ]
 
   const handleSignOut = () => {
     // Navigate first: clearing the session first would trigger
