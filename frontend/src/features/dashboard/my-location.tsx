@@ -33,7 +33,10 @@ export function MyLocationMarker({ location }: { location: CurrentLocation }) {
       {location.accuracy !== null && location.accuracy < 500 && (
         <Circle center={location.position} radius={location.accuracy} pathOptions={pathOptions} />
       )}
-      <Marker position={location.position} icon={YOU_ICON} interactive={false} zIndexOffset={-100} />
+      {/* Above the pins (selected = 900) so a pin at the same spot can't hide
+          it - it's non-interactive, so clicks still reach the pin underneath.
+          Below the quick-report pin (1000). */}
+      <Marker position={location.position} icon={YOU_ICON} interactive={false} zIndexOffset={950} />
     </>
   )
 }
