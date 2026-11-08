@@ -1,12 +1,12 @@
-"""General admin user management (is_club_admin) - §5.3. Owner: Muhammad Abeed Hassan (see docs/team-plan.md §3.3)."""
+"""General admin user directory (read-only) - §5.3. Owner: Muhammad Abeed Hassan (see docs/team-plan.md §3.3)."""
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.api_types.admin_users import AdminUserOut, ClubAdminPatch
+from backend.api_types.admin_users import AdminUserOut
 from backend.db_helper import get_db
 from backend.deps import require_admin
 from backend.models import Club, ClubMember, User
@@ -40,7 +40,6 @@ def _to_out(user: User, executive_of: dict[UUID, list[str]]) -> AdminUserOut:
         email=user.email,
         full_name=user.full_name,
         role=user.role,
-        is_club_admin=user.is_club_admin,
         executive_of=executive_of.get(user.id, []),
     )
 
@@ -59,21 +58,3 @@ async def search_users(
     users = list((await db.scalars(query)).all())
     execs = await _executive_of(db, [u.id for u in users])
     return [_to_out(u, execs) for u in users]
-
-
-@router.patch("/{user_id}", response_model=AdminUserOut)
-async def set_club_admin(
-    user_id: UUID,
-    body: ClubAdminPatch,
-    admin: User = Depends(require_admin),
-    db: AsyncSession = Depends(get_db),
-) -> AdminUserOut:
-    if user_id == admin.id:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "You can't change your own club admin access")
-    user = await db.get(User, user_id)
-    if user is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
-    user.is_club_admin = body.is_club_admin
-    await db.commit()
-    await db.refresh(user)
-    return _to_out(user, await _executive_of(db, [user.id]))

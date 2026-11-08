@@ -10,9 +10,4 @@ class AdminUserOut(BaseModel):
     email: str
     full_name: str
     role: str
-    is_club_admin: bool
     executive_of: list[str]
-
-
-class ClubAdminPatch(BaseModel):
-    is_club_admin: bool

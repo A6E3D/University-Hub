@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.api_types.users import UserCreate, UserOut
 from backend.auth import AuthenticatedUser, get_current_user
 from backend.db_helper import Settings, get_db, get_settings
+from backend.deps import get_managed_club_ids
 from backend.models import User
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -15,12 +16,23 @@ def _is_listed_admin(email: str, settings: Settings) -> bool:
     return email.lower() in settings.admin_emails_list
 
 
+async def _to_out(db: AsyncSession, user: User) -> UserOut:
+    return UserOut(
+        id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        role=user.role,
+        manages_clubs=bool(await get_managed_club_ids(db, user)),
+        created_at=user.created_at,
+    )
+
+
 @router.get("/me", response_model=UserOut)
 async def get_me(
     current_user: AuthenticatedUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
-) -> User:
+) -> UserOut:
     user = await db.get(User, current_user.id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User profile not found")
@@ -32,7 +44,7 @@ async def get_me(
         await db.commit()
         await db.refresh(user)
 
-    return user
+    return await _to_out(db, user)
 
 
 @router.post("/me", response_model=UserOut, status_code=status.HTTP_201_CREATED)
@@ -41,7 +53,7 @@ async def create_me(
     current_user: AuthenticatedUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
-) -> User:
+) -> UserOut:
     existing = await db.get(User, current_user.id)
     if existing is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="User profile already exists")
@@ -58,4 +70,4 @@ async def create_me(
     db.add(user)
     await db.commit()
     await db.refresh(user)
-    return user
+    return await _to_out(db, user)

@@ -34,11 +34,10 @@ async def require_admin(profile: User = Depends(get_current_profile)) -> User:
 
 async def get_managed_club_ids(db: AsyncSession, user: User) -> set[int]:
     """Approved clubs `user` may manage: every one for a general admin,
-    otherwise the ones they're an executive of - and only if a general admin
-    has made them a club admin (`is_club_admin`)."""
+    otherwise the ones they're an executive of."""
     if user.role == "admin":
         query = select(Club.id).where(Club.status == "approved")
-    elif user.is_club_admin:
+    else:
         query = (
             select(Club.id)
             .join(ClubMember, ClubMember.club_id == Club.id)
@@ -48,8 +47,6 @@ async def get_managed_club_ids(db: AsyncSession, user: User) -> set[int]:
                 ClubMember.role == "executive",
             )
         )
-    else:
-        return set()
 
     return set((await db.scalars(query)).all())
 

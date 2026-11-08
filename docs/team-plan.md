@@ -19,7 +19,7 @@ How the prioritized backlog is split across the four of us so each person can wo
 | (new) | Event management for club admins (create / publish / edit / cancel), per the E1 use case diagram | Borhan Uddin | E1A | Full |
 | #23 | US-3.4 Create a new club and add founding executives | Muhammad Abeed Hassan | E3 | Full |
 | #25 | US-3.6 Club portfolio page | Harris Massroor | E3 | Full |
-| (new) | General Admin controls: approve/reject club requests, make users club admins | Muhammad Abeed Hassan | E3 / Shared | Full |
+| (new) | General Admin controls: approve/reject club requests, user directory | Muhammad Abeed Hassan | E3 / Shared | Full |
 | #11 | US-4.1A Campus map (map page, event pins, list panel) | Borhan Uddin | E4 | Full |
 | #12 | US-4.2A Interactable event pins (side panel, deep links, refresh) | Borhan Uddin | E4 | Full |
 | (new) | US-4.2 "Advertise an event with a pin": club admins place/move pins | Muhammad Abeed Hassan | E4 | Full |
@@ -45,12 +45,12 @@ There are three kinds of account. All checks happen on the backend (see `CLAUDE.
 
 | Role | How it's stored | Can do |
 |------|-----------------|--------|
-| **Normal user** | `users.role = 'user'`, `is_club_admin = false` | Browse events, view map, view clubs and portfolios, submit incident reports, vote on incidents, **request a new club** |
-| **Club admin** | `users.is_club_admin = true` **and** an `executive` row in `club_members` for that club | Everything a normal user can, plus create/publish/edit/cancel events **for the clubs they're an executive of**, and place/move pins for those events |
-| **General admin** | `users.role = 'admin'` | Everything, plus: approve/reject club requests, toggle `is_club_admin` on any user, moderate (approve/delete) incident reports, manage any event |
+| **Normal user** | `users.role = 'user'` | Browse events, view map, view clubs and portfolios, submit incident reports, vote on incidents, **request a new club** |
+| **Club admin** | an `executive` row in `club_members` for an **approved** club (no admin toggle) | Everything a normal user can, plus create/publish/edit/cancel events **for the clubs they're an executive of**, and place/move pins for those events |
+| **General admin** | `users.role = 'admin'` | Everything, plus: approve/reject club requests, moderate (approve/delete) incident reports, manage any event |
 
 - **How the first general admin gets created:** the `ADMIN_EMAILS` env var (comma-separated) in `backend/.env`. A profile created through onboarding with one of those emails gets `role = 'admin'`. Nobody touches SQL by hand.
-- **Making someone a club admin:** a general admin opens **Admin → Users** and flips the "Club admin" switch, which sets `is_club_admin = true`. Approving a club request does **not** promote anyone automatically, but the approval dialog shows a reminder to promote the founding executives.
+- **Becoming a club admin:** there is no toggle and no `is_club_admin` column. Anyone who is an executive of an approved club manages that club automatically, so approving a club request is what gives its executives access.
 - "Other admins" means the general admins above. For now they share one role (`'admin'`) that covers club approval and incident moderation. If we ever need a separate moderator, add a new `role` value; no schema change is needed.
 
 ---
@@ -118,7 +118,6 @@ users                     (exists; P0 adds columns)
   id uuid PK → auth.users.id
   email text unique, full_name text
   role text  'user' | 'admin'            default 'user'
-  is_club_admin bool                      default false
   created_at, updated_at
 
 buildings                                 (owner: Borhan)
@@ -187,14 +186,14 @@ All endpoints need `Authorization: Bearer` unless marked public. Error shape is 
 
 | Method | Path | Who | Returns |
 |--------|------|-----|---------|
-| GET | `/users/me` | signed in | `UserOut {id, email, full_name, role, is_club_admin, created_at}`, 404 if no profile. **Consumed by everyone.** |
+| GET | `/users/me` | signed in | `UserOut {id, email, full_name, role, manages_clubs, created_at}` (`manages_clubs` is true when the user is an executive of an approved club), 404 if no profile. **Consumed by everyone.** |
 | POST | `/users/me` | signed in | `UserOut` (applies `ADMIN_EMAILS`) |
 | GET | `/buildings` | signed in | `BuildingOut[] {id, name, code, latitude, longitude}`. **Consumed by Borhan, Shabab.** |
 
 `backend/deps.py` (P0):
 - `get_current_profile` → `User`, raises 403 "Complete onboarding first" if there's no profile
 - `require_admin` → `User`, raises 403 unless `role == 'admin'`
-- `async def get_managed_club_ids(db, user) -> set[int]`: every approved club for admins; otherwise the approved clubs where the user is an `executive`, provided `is_club_admin` is true
+- `async def get_managed_club_ids(db, user) -> set[int]`: every approved club for admins; otherwise the approved clubs where the user is an `executive`
 - `async def ensure_can_manage_club(db, user, club_id)`: raises 403 if `club_id` isn't in the set above
 
 ### 5.2 Events (Borhan)
@@ -232,8 +231,7 @@ Consumed by: Borhan's map (links to `/events/:id`), Abeed (links from the portfo
 | GET | `/admin/clubs?status=pending` | admin | Requests with executives |
 | POST | `/admin/clubs/{id}/approve` | admin | `approved`, `ratified_on = today`, `reviewed_by` |
 | POST | `/admin/clubs/{id}/reject` | admin | `{reason}` (required) |
-| GET | `/admin/users?q=` | admin | `{id, email, full_name, role, is_club_admin, executive_of: string[]}[]` |
-| PATCH | `/admin/users/{id}` | admin | `{is_club_admin: bool}`. An admin can't edit their own row |
+| GET | `/admin/users?q=` | admin | `{id, email, full_name, role, executive_of: string[]}[]` |
 
 ```ts
 ClubPortfolio = { id, name, description, category, status, ratified_on: string|null,
@@ -288,7 +286,7 @@ Borhan's side panel shows a **"Move pin"** button when `can_manage` is true. It 
 | Path | Page (owner) | Guard |
 |------|--------------|-------|
 | `/dashboard` | hub with links to every feature (P0) | signed in |
-| `/events`, `/events/:id`, `/events/manage`, `/events/new`, `/events/:id/edit`, `/events/mine` (stretch) | Borhan | signed in (manage pages check `is_club_admin`) |
+| `/events`, `/events/:id`, `/events/manage`, `/events/new`, `/events/:id/edit`, `/events/mine` (stretch) | Borhan | signed in (manage pages check `useProfile().isClubAdmin`, i.e. the user manages a club) |
 | `/clubs`, `/clubs/new`, `/clubs/requests` | Abeed | signed in |
 | `/clubs/:id` (club portfolio) | Harris | signed in |
 | `/incidents/report`, `/incidents/map`, `/incidents/mine` | Shabab | signed in |
@@ -544,7 +542,7 @@ Follow CLAUDE.md and docs/team-plan.md (ownership §3.3, rules §3.4, schema §4
 ```text
 Implement the "Admin controls (event management)" part of the E1 use case diagram and the "Admin creates and publishes an event" part of the E1 sequence diagram, for club admins and general admins.
 
-- pages/manage-events-page.tsx (/events/manage): only for profile.is_club_admin or admins (otherwise a friendly "Only club admins can manage events" message). A table of GET /events/managed rows with status badges (Draft / Published / Cancelled) and Edit / Publish / Cancel actions (Cancel uses an AlertDialog). A "New event" button. Empty state "You haven't created any events yet".
+- pages/manage-events-page.tsx (/events/manage): only for profile.isClubAdmin (manages a club) or admins (otherwise a friendly "Only club admins can manage events" message). A table of GET /events/managed rows with status badges (Draft / Published / Cancelled) and Edit / Publish / Cancel actions (Cancel uses an AlertDialog). A "New event" button. Empty state "You haven't created any events yet".
 - components/event-form.tsx, shared by pages/new-event-page.tsx (/events/new) and pages/edit-event-page.tsx (/events/:id/edit). Build it as reference screen **04 New event form**: eyebrow "New event", title "Put it on the map.", one big card with the auto-fit field grid, the "Free event" and "Free food" options as toggle rows, and the pink footer strip. The strip shows "Shows on the map + Events tab once published" (or the validation error) plus the Save as draft (outline) and "Publish to map ↗" (default) buttons. Fields: club Select (from /events/hostable-clubs; if empty, explain that a general admin has to approve your club and make you a club admin), title, description, start/end date+time, cost (number, 0 = free, with a "Free event" checkbox that sets 0), poster URL with a live preview/placeholder, free food checkbox, what to bring, location text, and a building Select from GET /buildings. Client-side validation mirrors the backend. Map 422 responses onto the matching fields and keep the entered values ("Highlight missing fields"). After saving, toast and navigate to /events/manage.
 - Wire the Edit / Publish / Cancel buttons on the event detail page from B2.
 - Note in the UI that the pin location can be fine-tuned on the Campus Map (link to /map). Abeed owns the pin-placement tool.
@@ -623,7 +621,7 @@ Details:
 - POST /clubs: name (unique, case-insensitive check, 3–80 chars), description (required), category (one of: Academic, Cultural, Sports, Arts, Technology, Social, Volunteer, Other), executives (≥1 of {email, title}). Look up each email in users; unknown emails → 422 with a detail that says which email isn't registered. Add the requester as an executive (title "Founder" unless they're listed). Status pending. Return the created request.
 - GET /clubs (approved only, optional q/category, with member_count and executive_count from one aggregate query), GET /clubs/requests/mine. (GET /clubs/{id}, the portfolio, is Harris's in routers/club_portfolio.py, so don't implement it.)
 - Admin router (all require_admin): GET /admin/clubs?status=, POST /admin/clubs/{id}/approve (only from pending; ratified_on=today, reviewed_by/at), POST /admin/clubs/{id}/reject ({reason} required).
-- routers/admin_users.py: GET /admin/users?q= (search name/email, limit 50, including the names of clubs they're an executive of), PATCH /admin/users/{id} {is_club_admin}. 400 if the admin edits themselves.
+- routers/admin_users.py: GET /admin/users?q= (search name/email, limit 50, including the names of clubs they're an executive of). Read-only: there is no PATCH, because club admins no longer exist as a flag.
 Make sure deps.get_managed_club_ids still works with your data (it reads clubs/club_members). Don't change deps.py; tell me if it needs changing.
 
 Follow CLAUDE.md and docs/team-plan.md (ownership §3.3, rules §3.4, schema §4, contracts §5, design §6). Only create or edit files I own per §3.3. If something requires changing a shared file or another owner's file, stop and tell me instead of doing it. Don't add npm/poetry dependencies. When done: run npm run build and npm run lint in frontend/, make sure the backend starts, and give me a checklist for manually verifying each endpoint via http://localhost:8000/docs.
@@ -646,13 +644,13 @@ Acceptance tests: AT-3.4 (main and negative case). "Ratified by the Union" in ou
 Follow CLAUDE.md and docs/team-plan.md (ownership §3.3, rules §3.4, schema §4, contracts §5, design §6). Only create or edit files I own per §3.3. If something requires changing a shared file or another owner's file, stop and tell me instead of doing it. Don't add npm/poetry dependencies. When done: run npm run build and npm run lint in frontend/, make sure the backend starts, and give me a checklist for manually verifying each acceptance test via the UI and http://localhost:8000/docs.
 ```
 
-#### A3: General Admin controls: club approval + club admins
+#### A3: General Admin controls: club approval + user directory
 
 ```text
 Implement the General Admin UI: the "Club Approval UI" component from our component diagram, plus user promotion. The /admin page and its tabs already exist from Phase 0. Fill in features/admin/clubs-tab.tsx and features/admin/users-tab.tsx only.
 
 - clubs-tab.tsx: a status filter (Pending default / Approved / Rejected) and a table of requests (name, category, requested by, executives count, submitted at). A row opens a Dialog with the full request, including the executive list with emails and titles. Approve: confirm, then toast. The dialog then shows a hint "Make the founding executives club admins in the Users tab so they can create events" with a button that switches to the Users tab pre-filtered by the requester's email. Reject requires a reason in a Textarea. Empty state "No pending club requests".
-- users-tab.tsx: debounced search, then a table (name, email, role badge, "Executive of" list, and a "Club admin" Switch that calls PATCH /admin/users/{id}). Optimistic update with rollback and a toast. Your own row's switch is disabled with a tooltip. Read an optional initial search value from the URL (?tab=users&q=) so the hint above works.
+- users-tab.tsx: debounced search, then a table (name, email, role badge, "Executive of" list, read-only). Read an optional initial search value from the URL (?tab=users&q=).
 - Design (§6): both tabs are `Table`s with a lavender header, status pills (Pending = yellow, Approved = mint, Rejected = red), and dialogs built like the design's detail panel (key-value grid, full-width CTAs: "Approve ↗" default, "Reject" destructive).
 
 Follow CLAUDE.md and docs/team-plan.md (ownership §3.3, rules §3.4, schema §4, contracts §5, design §6). Only create or edit files I own per §3.3. If something requires changing a shared file or another owner's file, stop and tell me instead of doing it. Don't add npm/poetry dependencies. When done: run npm run build and npm run lint in frontend/, make sure the backend starts, and give me a checklist for manually verifying each flow via the UI and http://localhost:8000/docs.
@@ -668,7 +666,7 @@ Backend (routers/map_pins.py, api_types/map_pins.py; already registered in backe
 - PATCH /map/events/{id}/location {latitude, longitude, building_id?}: deps.ensure_can_manage_club for the event's club; validate that the coordinates are within the campus bounding box (~0.02° around 52.1324, -106.6340) → 422 otherwise; update events.latitude/longitude/building_id and updated_at. Writing these three event columns is the one cross-feature write the plan allows (§3.4.2).
 
 Frontend: implement features/map/components/pin-placement-control.tsx with exactly the frozen props { moveEventId: number | null, onDone: (saved: boolean) => void }. It's rendered inside <CampusMap>, so it can use react-leaflet's useMap / useMapEvents. Put any helpers under features/map/pin-placement/.
-- For profile.is_club_admin or admins only (useProfile()), render a "Place a pin" map button (a Leaflet control or an absolutely positioned Button). It opens a picker of GET /map/events/placeable (title, status, "No pin yet" badge; note that drafts appear on the public map only once published).
+- For profile.isClubAdmin (manages a club) or admins only (useProfile()), render a "Place a pin" map button (a Leaflet control or an absolutely positioned Button). It opens a picker of GET /map/events/placeable (title, status, "No pin yet" badge; note that drafts appear on the public map only once published).
 - Choosing an event, or receiving a non-null moveEventId, enters placement mode: a banner "Click on the map to place <title>", a draggable marker (starting at the current location if there is one), an optional building Select (GET /buildings) that snaps the marker, and Save / Cancel. Save calls PATCH, toasts and calls onDone(true). Cancel calls onDone(false). A 422 shows "That location is outside campus" and stays in placement mode.
 - Design (§6): the draggable placement marker is the design's "draft pin". It's a 40px pink circle with a 2.5px ink border, a `3px 3px 0` ink shadow and an Anton "+", on a short ink stem, as an `L.divIcon` with `className: 'uh-marker'`. The placement banner is a pink strip ("Click on the map to place <title>") with a × button, like the design's quick-post panel.
 - To test before Borhan's map page exists: the P0 /map placeholder already renders the slot. Otherwise use a temporary scratch route that you don't commit.
@@ -733,7 +731,7 @@ Merge all four branches to `main`, re-run `poetry run python -m backend.seed`, t
 
 1. A new user signs in with Google → onboarding → dashboard hub. An `ADMIN_EMAILS` user signs in → sees **Admin** in the nav. **(#26)**
 2. The normal user requests the club "Chess Society" with a founding executive → sees it as Pending. **(US-3.4)**
-3. The admin opens **Admin → Clubs** → approves it → follows the hint to **Users** → turns on **Club admin** for the founder.
+3. The admin opens **Admin → Clubs** → approves it → the founder can now manage the club's events and pins.
 4. The founder opens **Events → Manage** → creates a free event in Thorvaldson → publishes it. **(B4)**
 5. The event shows up on `/events` with the Free filter **(US-1.1A, 1.2A)**, and the club's portfolio at `/clubs/:id` lists it under Upcoming, with the executives and member count **(US-3.6: Harris)**.
 6. The founder opens `/map` → it's pinned at Thorvaldson → clicks the pin → side panel → "Move pin" → drags it → Save → "View details". **(US-4.1A, 4.2A: Borhan; pin placement: Abeed)**

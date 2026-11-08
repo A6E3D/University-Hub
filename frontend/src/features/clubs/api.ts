@@ -50,10 +50,6 @@ export async function searchUsers(q: string): Promise<AdminUser[]> {
   return (await httpClient.get<AdminUser[]>('/admin/users', { params: { q: q || undefined } })).data
 }
 
-export async function setClubAdmin(userId: string, isClubAdmin: boolean): Promise<AdminUser> {
-  return (await httpClient.patch<AdminUser>(`/admin/users/${userId}`, { is_club_admin: isClubAdmin })).data
-}
-
 type ValidationItem = { loc: (string | number)[]; msg: string }
 
 /** Pulls FastAPI's 422 `detail` list apart into per-field messages, keyed by

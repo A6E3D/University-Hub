@@ -6,6 +6,7 @@ export type UserProfile = {
   email: string
   full_name: string
   role: UserRole
-  is_club_admin: boolean
+  /** True when the user is an executive of at least one approved club. */
+  manages_clubs: boolean
   created_at: string
 }

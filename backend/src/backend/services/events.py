@@ -41,11 +41,6 @@ def is_happening_now(start_time: datetime, end_time: datetime, now: datetime) ->
     return start_time <= now < end_time
 
 
-def can_manage_user(user: User) -> bool:
-    """Whether the user may use the club-admin event pages at all."""
-    return user.role == "admin" or user.is_club_admin
-
-
 #Response builders, takes data from the database and builds the Objs
 #card_select() makes the query, then the_to_helpers converts the rows into EventCard or EventDetail Objs
 
@@ -154,7 +149,7 @@ async def get_detail(db: AsyncSession, user: User, event_id: int) -> EventDetail
 
 async def hostable_clubs(db: AsyncSession, user: User) -> list[ClubRef]:
     """GET /events/hostable-clubs - the clubs the caller may create events for."""
-    _require_event_manager(user)
+    await _require_event_manager(db, user)
     ids = await get_managed_club_ids(db, user)
     if not ids:
         return []
@@ -164,7 +159,7 @@ async def hostable_clubs(db: AsyncSession, user: User) -> list[ClubRef]:
 
 async def list_managed(db: AsyncSession, user: User) -> list[EventDetail]:
     """GET /events/managed - every event (any status) for the caller's clubs."""
-    _require_event_manager(user)
+    await _require_event_manager(db, user)
     ids = await get_managed_club_ids(db, user)
     if not ids:
         return []
@@ -184,11 +179,12 @@ async def detail_for_manager(db: AsyncSession, user: User, event_id: int) -> Eve
 
 
 
-def _require_event_manager(user: User) -> None:
-    if not can_manage_user(user):
+async def _require_event_manager(db: AsyncSession, user: User) -> None:
+    """Admins, and executives of at least one approved club."""
+    if user.role != "admin" and not await get_managed_club_ids(db, user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only club admins can manage events",
+            detail="Only club executives can manage events",
         )
 
 
@@ -222,7 +218,7 @@ async def get_managed_event(db: AsyncSession, user: User, event_id: int) -> Even
 
 async def create_event(db: AsyncSession, user: User, body: EventWrite) -> EventDetail:
     """POST /events - always creates a draft."""
-    _require_event_manager(user)
+    await _require_event_manager(db, user)
     await ensure_can_manage_club(db, user, body.club_id)
 
     now = utc_now()

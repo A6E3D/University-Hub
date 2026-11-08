@@ -67,6 +67,5 @@ export type AdminUser = {
   email: string
   full_name: string
   role: 'user' | 'admin'
-  is_club_admin: boolean
   executive_of: string[]
 }
