@@ -87,6 +87,27 @@ export function ClubsPage() {
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
+        <div className="flex min-h-8 items-center gap-3 text-sm" aria-live="polite">
+          {clubs !== null && !error && (
+            <span className="text-eyebrow">
+              {clubs.length} {clubs.length === 1 ? 'club' : 'clubs'}
+              {filtered ? ' match' : ''}
+            </span>
+          )}
+          {filtered && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setSearch('')
+                setDebounced('')
+                setCategory(null)
+              }}
+            >
+              Clear filters
+            </Button>
+          )}
+        </div>
       </div>
 
       {error ? (
