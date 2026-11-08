@@ -1,4 +1,4 @@
-"""Club admins placing/moving event pins (US-4.2) - §5.5. Owner: Muhammad Abeed Hassan (see docs/team-plan.md §3.3)."""
+"""Club executives placing/moving event pins (US-4.2) - §5.5. Owner: Muhammad Abeed Hassan (see docs/team-plan.md §3.3)."""
 
 from datetime import datetime, timezone
 
@@ -25,9 +25,9 @@ def _inside_campus(lat: float, lng: float) -> bool:
 async def placeable_events(
     profile: User = Depends(get_current_profile), db: AsyncSession = Depends(get_db)
 ) -> list[PlaceableEventOut]:
-    if profile.role != "admin" and not profile.is_club_admin:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Club admins only")
     club_ids = await get_managed_club_ids(db, profile)
+    if profile.role != "admin" and not club_ids:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Club executives only")
     if not club_ids:
         return []
     rows = (

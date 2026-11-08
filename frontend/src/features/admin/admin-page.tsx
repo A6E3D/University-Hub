@@ -29,7 +29,7 @@ export function AdminPage() {
     <Page
       eyebrow="Admin · general admin controls"
       title="Run the hub."
-      description="Approve clubs, manage club admins and moderate incident reports."
+      description="Approve clubs, look up users and moderate incident reports."
     >
       <Tabs value={tab} onValueChange={handleTabChange}>
         <TabsList className="mb-2">

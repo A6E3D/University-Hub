@@ -81,8 +81,8 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     error: current?.error ?? null,
     refresh,
     isAdmin: profile?.role === 'admin',
-    // General admins can do everything a club admin can.
-    isClubAdmin: profile?.role === 'admin' || profile?.is_club_admin === true,
+    // Admins, and executives of an approved club, can manage events and pins.
+    isClubAdmin: profile?.role === 'admin' || profile?.manages_clubs === true,
   }
 
   return (

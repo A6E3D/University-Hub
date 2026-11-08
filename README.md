@@ -10,7 +10,7 @@ FastAPI backend + Vite/React frontend, backed by Supabase (Postgres database + G
 │   ├── src/backend/
 │   │   ├── backend_api.py   # FastAPI app entrypoint - registers routers, CORS, startup
 │   │   ├── auth.py          # Verifies Supabase access tokens (JWKS)
-│   │   ├── deps.py          # Role checks: profile, admin, club admin
+│   │   ├── deps.py          # Role checks: profile, admin, club executive
 │   │   ├── db_helper.py     # Settings + async SQLAlchemy engine/session
 │   │   ├── models/          # SQLAlchemy ORM models, one module per feature
 │   │   ├── routers/         # One APIRouter module per feature

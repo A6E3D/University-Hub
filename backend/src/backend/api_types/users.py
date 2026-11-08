@@ -13,7 +13,8 @@ class UserOut(BaseModel):
     email: str
     full_name: str
     role: str
-    is_club_admin: bool
+    # True when the user is an executive of at least one approved club.
+    manages_clubs: bool
     created_at: datetime
 
     model_config = {"from_attributes": True}

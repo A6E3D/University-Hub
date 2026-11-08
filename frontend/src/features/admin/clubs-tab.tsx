@@ -1,6 +1,5 @@
 // Owner: Muhammad Abeed Hassan (A3).
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -37,7 +36,6 @@ const FILTERS: { value: ClubStatus; label: string }[] = [
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' })
 
 export function ClubsTab() {
-  const navigate = useNavigate()
   const [filter, setFilter] = useState<ClubStatus>('pending')
   const [requests, setRequests] = useState<ClubRequest[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -94,11 +92,7 @@ export function ClubsTab() {
       setRequests((rows) => rows?.filter((r) => r.id !== done.id) ?? null)
       setSelected(null)
       toast.success(`${done.name} approved`, {
-        description: 'Make an executive a club admin so they can manage events.',
-        action: {
-          label: 'Open users',
-          onClick: () => navigate(`/admin?tab=users&q=${encodeURIComponent(done.requested_by.email)}`),
-        },
+        description: 'Its executives can now manage the club’s events.',
       })
     } catch (e) {
       handleConflict(e)
@@ -270,8 +264,8 @@ export function ClubsTab() {
               <DialogHeader>
                 <DialogTitle>Approve {selected.name}?</DialogTitle>
                 <DialogDescription>
-                  The club goes live in the directory and its executives are added to it. To let an executive
-                  manage events, make them a club admin from the Users tab afterwards.
+                  The club goes live in the directory, and its executives can start managing its events and map
+                  pins right away.
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>

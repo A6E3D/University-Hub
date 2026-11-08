@@ -40,7 +40,7 @@ async def list_managed_events(db: Db, profile: Profile) -> list[EventDetail]:
 @router.get("/hostable-clubs", response_model=list[ClubRef])
 async def list_hostable_clubs(db: Db, profile: Profile) -> list[ClubRef]:
     """The clubs the caller can create events for. Empty until a general
-    admin approves their club and makes them a club admin."""
+    admin approves their club."""
     return await service.hostable_clubs(db, profile)
 
 

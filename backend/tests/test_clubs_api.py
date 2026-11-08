@@ -26,13 +26,12 @@ from backend.models import Base, Building, Club, ClubMember, Event, User, app_ta
 pytestmark = pytest.mark.asyncio
 
 
-def make_user(name: str, role: str = "user", club_admin: bool = False) -> User:
+def make_user(name: str, role: str = "user") -> User:
     return User(
         id=uuid.uuid4(),
         email=f"{name.lower()}@usask.ca",
         full_name=name,
         role=role,
-        is_club_admin=club_admin,
     )
 
 
@@ -48,7 +47,7 @@ async def env():
     admin = make_user("Ada", role="admin")
     student = make_user("Sam")
     friend = make_user("Fran")
-    clubby = make_user("Cleo", club_admin=True)
+    clubby = make_user("Cleo")  # executive of the approved Chess Club
     async with maker() as s:
         s.add_all([admin, student, friend, clubby])
         await s.flush()
@@ -142,7 +141,6 @@ async def test_admin_review_flow_and_roles(env):
     assert (await c.post(f"/admin/clubs/{club_id}/approve")).status_code == 403
     assert (await c.post(f"/admin/clubs/{club_id}/reject", json={"reason": "x"})).status_code == 403
     assert (await c.get("/admin/users")).status_code == 403
-    assert (await c.patch(f"/admin/users/{u['friend'].id}", json={"is_club_admin": True})).status_code == 403
 
     env["as"](u["admin"])
     pending = (await c.get("/admin/clubs")).json()
@@ -183,18 +181,22 @@ async def test_directory_filters(env):
     assert (await c.get("/clubs?category=Bogus")).status_code == 422
 
 
-async def test_admin_users_search_and_toggle(env):
+async def test_admin_users_directory_is_read_only(env):
     c, u = env["client"], env["users"]
     env["as"](u["admin"])
     found = (await c.get("/admin/users?q=cle")).json()
     assert [x["email"] for x in found] == ["cleo@usask.ca"]
-    assert found[0]["executive_of"] == ["Chess Club"] and found[0]["is_club_admin"] is True
+    assert found[0]["executive_of"] == ["Chess Club"]
+    assert "is_club_admin" not in found[0]  # the flag is gone: executives manage their clubs
+    assert (await c.patch(f"/admin/users/{u['friend'].id}", json={})).status_code in (404, 405)  # route removed
 
-    r = await c.patch(f"/admin/users/{u['friend'].id}", json={"is_club_admin": True})
-    assert r.status_code == 200 and r.json()["is_club_admin"] is True
-    assert (await c.patch(f"/admin/users/{u['admin'].id}", json={"is_club_admin": True})).status_code == 400
-    assert (await c.patch(f"/admin/users/{uuid.uuid4()}", json={"is_club_admin": True})).status_code == 404
-    assert (await c.patch(f"/admin/users/{u['friend'].id}", json={})).status_code == 422
+
+async def test_me_reports_whether_the_user_manages_a_club(env):
+    c, u = env["client"], env["users"]
+    assert (await c.get("/users/me")).json()["manages_clubs"] is False
+    env["as"](u["clubby"])
+    me = (await c.get("/users/me")).json()
+    assert me["manages_clubs"] is True and "is_club_admin" not in me
 
 
 async def test_pin_placement_permissions_and_validation(env):
@@ -226,11 +228,19 @@ async def test_pin_placement_permissions_and_validation(env):
     assert (await c.patch("/map/events/999/location", json={"latitude": 52.13, "longitude": -106.63})).status_code == 404
 
 
-async def test_club_admin_flag_alone_is_not_enough(env):
-    """is_club_admin without an approved executive row manages nothing."""
+async def test_executive_manages_club_once_it_is_approved(env):
+    """No admin toggle: executives of an approved club manage it automatically."""
     c, u = env["client"], env["users"]
-    env["as"](u["admin"])
-    await c.patch(f"/admin/users/{u['friend'].id}", json={"is_club_admin": True})
+    club_id = (await c.post("/clubs", json=body())).json()["id"]  # Fran is an executive
+
     env["as"](u["friend"])
-    assert (await c.get("/map/events/placeable")).json() == []
+    assert (await c.get("/map/events/placeable")).status_code == 403  # club still pending
+    assert (await c.get("/users/me")).json()["manages_clubs"] is False
+
+    env["as"](u["admin"])
+    assert (await c.post(f"/admin/clubs/{club_id}/approve")).status_code == 200
+
+    env["as"](u["friend"])
+    assert (await c.get("/map/events/placeable")).status_code == 200
+    assert (await c.get("/users/me")).json()["manages_clubs"] is True
     assert (await c.patch("/map/events/1/location", json={"latitude": 52.13, "longitude": -106.63})).status_code == 403
