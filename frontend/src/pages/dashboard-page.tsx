@@ -144,6 +144,7 @@ export function DashboardPage() {
           incidentId={selected.incident.id}
           onBack={() => setSelectedKey(null)}
           onSeverityChange={reload}
+          onStatusChange={reload}
         />
       </div>
     )
