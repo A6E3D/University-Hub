@@ -7,7 +7,8 @@ import type { UserProfile } from '@/types/user'
 type ProfileProviderState = {
   profile: UserProfile | null
   loading: boolean
-  /** Signed in with Supabase but no `users` row yet (GET /users/me -> 404). */
+  /** Signed in with Supabase but no `users` row yet (GET /users/me -> 404),
+   * or a profile that hasn't finished the setup wizard. */
   needsOnboarding: boolean
   error: string | null
   refresh: () => Promise<void>
@@ -39,7 +40,7 @@ type Loaded = {
 async function fetchProfile(userId: string): Promise<Loaded> {
   try {
     const res = await httpClient.get<UserProfile>('/users/me')
-    return { userId, profile: res.data, needsOnboarding: false, error: null }
+    return { userId, profile: res.data, needsOnboarding: res.data.onboarded_at === null, error: null }
   } catch (err: unknown) {
     if (axios.isAxiosError(err) && err.response?.status === 404) {
       return { userId, profile: null, needsOnboarding: true, error: null }
