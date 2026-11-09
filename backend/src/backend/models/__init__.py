@@ -8,7 +8,7 @@ from backend.models.base import Base, TimestampMixin, auth_users
 from backend.models.building import Building
 from backend.models.club import Club, ClubMember
 from backend.models.event import Event, EventSignup
-from backend.models.incident import IncidentCategory, IncidentReport, IncidentVote
+from backend.models.incident import IncidentCategory, IncidentReport, IncidentVote, InstantSignal
 from backend.models.user import User
 
 
@@ -28,6 +28,7 @@ __all__ = [
     "IncidentCategory",
     "IncidentReport",
     "IncidentVote",
+    "InstantSignal",
     "TimestampMixin",
     "User",
     "app_tables",

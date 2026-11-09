@@ -18,6 +18,7 @@ from backend.routers import (
     incidents,
     map,
     map_pins,
+    signals,
     users,
 )
 
@@ -60,6 +61,7 @@ app.include_router(clubs.admin_router)
 app.include_router(admin_users.router)
 app.include_router(incidents.router)
 app.include_router(incidents.admin_router)
+app.include_router(signals.router)
 
 
 @app.get("/health", response_model=HealthResponse)
