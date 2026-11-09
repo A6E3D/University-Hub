@@ -8,15 +8,18 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { fetchIncident, voteOnIncident } from '../api'
+import { useProfile } from '@/providers/profile-provider'
+import { fetchIncident, setIncidentStatus, voteOnIncident } from '../api'
 import { RESOLUTION_STEPS, SEVERITY_BADGE, SEVERITY_LABEL } from '../severity'
-import type { IncidentDetail, Vote } from '../types'
+import type { IncidentDetail, ResolutionStatus, Vote } from '../types'
 
 type IncidentCardProps = {
   incidentId: number
   onBack: () => void
   /** Called after a vote that changed the incident's severity. */
   onSeverityChange: () => void
+  /** Called after an admin changed the resolution status. */
+  onStatusChange?: () => void
 }
 
 /** The tallies after the caller's vote changes from `detail.my_vote` to `next`. */
@@ -31,7 +34,8 @@ function withVote(detail: IncidentDetail, next: Vote): IncidentDetail {
   }
 }
 
-export function IncidentCard({ incidentId, onBack, onSeverityChange }: IncidentCardProps) {
+export function IncidentCard({ incidentId, onBack, onSeverityChange, onStatusChange }: IncidentCardProps) {
+  const { isAdmin } = useProfile()
   const [detail, setDetail] = useState<IncidentDetail | null>(null)
   const [error, setError] = useState(false)
   const [voting, setVoting] = useState(false)
@@ -66,6 +70,24 @@ export function IncidentCard({ incidentId, onBack, onSeverityChange }: IncidentC
     } catch {
       setDetail(before)
       toast.error("Couldn't save your vote. Please try again.")
+    } finally {
+      setVoting(false)
+    }
+  }
+
+  /** Admins only (the backend checks too): move the report along the tracker. */
+  const changeStatus = async (next: ResolutionStatus) => {
+    if (!detail || detail.resolution_status === next || voting) return
+    const before = detail
+    setDetail({ ...detail, resolution_status: next })
+    setVoting(true)
+    try {
+      await setIncidentStatus(detail.id, next)
+      toast.success(`${detail.reference} marked ${RESOLUTION_STEPS.find((s) => s.value === next)?.label.toLowerCase()}`)
+      onStatusChange?.()
+    } catch {
+      setDetail(before)
+      toast.error("Couldn't update the status. Please try again.")
     } finally {
       setVoting(false)
     }
@@ -155,22 +177,33 @@ export function IncidentCard({ incidentId, onBack, onSeverityChange }: IncidentC
 
         {/* Status tracker */}
         <div className="rounded-lg border-2 border-foreground bg-background p-3">
-          <div className="text-eyebrow mb-2">Status tracker</div>
+          <div className="text-eyebrow mb-2">Status tracker{isAdmin && ' · tap to update'}</div>
           <ol className="grid grid-cols-3 gap-1.5">
-            {RESOLUTION_STEPS.map((step, index) => (
-              <li
-                key={step.value}
-                aria-current={index === currentStep ? 'step' : undefined}
-                className={cn(
-                  'rounded-sm border-2 border-foreground px-2 py-1.5 text-center font-mono text-[10px] uppercase',
-                  index < currentStep && 'bg-brand-mint text-ink',
-                  index === currentStep && 'bg-brand-yellow text-ink',
-                  index > currentStep && 'bg-card text-muted-foreground',
-                )}
-              >
-                {step.label}
-              </li>
-            ))}
+            {RESOLUTION_STEPS.map((step, index) => {
+              const classes = cn(
+                'w-full rounded-sm border-2 border-foreground px-2 py-1.5 text-center font-mono text-[10px] uppercase',
+                index < currentStep && 'bg-brand-mint text-ink',
+                index === currentStep && 'bg-brand-yellow text-ink',
+                index > currentStep && 'bg-card text-muted-foreground',
+              )
+              return (
+                <li key={step.value} aria-current={index === currentStep ? 'step' : undefined}>
+                  {isAdmin ? (
+                    <button
+                      type="button"
+                      disabled={voting}
+                      aria-pressed={index === currentStep}
+                      onClick={() => void changeStatus(step.value)}
+                      className={cn(classes, 'hover:bg-accent hover:text-accent-foreground')}
+                    >
+                      {step.label}
+                    </button>
+                  ) : (
+                    <div className={classes}>{step.label}</div>
+                  )}
+                </li>
+              )
+            })}
           </ol>
         </div>
 

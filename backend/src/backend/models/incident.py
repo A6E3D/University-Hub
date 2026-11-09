@@ -14,6 +14,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
 )
+from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -23,6 +24,7 @@ SEVERITIES = ("low", "medium", "high")
 REPORT_TYPES = ("quick", "form")
 MODERATION_STATUSES = ("pending", "approved", "rejected")
 RESOLUTION_STATUSES = ("submitted", "in_progress", "resolved")
+SIGNAL_KINDS = ("incident", "activity")
 
 
 class IncidentCategory(Base):
@@ -83,3 +85,27 @@ class IncidentVote(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     value: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+
+
+class InstantSignal(Base):
+    """One tap of "Incident now" / "Activity now": just a kind, a place and a
+    time. No description, no moderation, never a pin - signals only feed the
+    heat map, and stop counting after services/signals.SIGNAL_TTL."""
+
+    __tablename__ = "instant_signals"
+    __table_args__ = (
+        CheckConstraint(check_in("kind", SIGNAL_KINDS), name="instant_signals_kind_check"),
+        # The heat map reads "last 12 h"; the cooldown reads "mine, latest".
+        Index("ix_instant_signals_created_at", "created_at"),
+        Index("ix_instant_signals_user_kind_created", "user_id", "kind", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String, nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    latitude: Mapped[float] = mapped_column(Float, nullable=False)
+    longitude: Mapped[float] = mapped_column(Float, nullable=False)
+    building_id: Mapped[int | None] = mapped_column(ForeignKey("buildings.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

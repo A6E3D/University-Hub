@@ -1,5 +1,6 @@
-// Owner: Mir Shabab Hasnat (S3). Admin moderation of pending incident
-// reports: approve (shows on the heat map) or delete.
+// Owner: Mir Shabab Hasnat (S3). Admin -> Incidents: moderate pending reports
+// (approve so they show on the map, or delete) and track approved ones'
+// status (submitted -> in progress -> resolved).
 import { format } from 'date-fns'
 import { useEffect, useState } from 'react'
 import { Marker } from 'react-leaflet'
@@ -23,12 +24,46 @@ import { approveIncident, deleteIncident, fetchPendingIncidents } from '@/featur
 import { OPEN_ICON } from '@/features/incidents/components/pin-icons'
 import { SEVERITY_BADGE, SEVERITY_LABEL } from '@/features/incidents/severity'
 import type { AdminIncident } from '@/features/incidents/types'
+import { cn } from '@/lib/utils'
+import { IncidentStatusTable } from './incident-status-table'
 
 function formatWhen(iso: string) {
   return format(new Date(iso), 'MMM d, yyyy · h:mm a')
 }
 
+type View = 'pending' | 'status'
+
+const VIEWS: { value: View; label: string }[] = [
+  { value: 'pending', label: 'Pending review' },
+  { value: 'status', label: 'Track status' },
+]
+
 export function IncidentsTab() {
+  const [view, setView] = useState<View>('pending')
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap gap-1.5">
+        {VIEWS.map((v) => (
+          <button
+            key={v.value}
+            type="button"
+            aria-pressed={view === v.value}
+            onClick={() => setView(v.value)}
+            className={cn(
+              'rounded-full border-2 border-foreground px-4 py-1.5 text-[15px] font-medium',
+              view === v.value ? 'bg-foreground text-background' : 'bg-card hover:bg-accent',
+            )}
+          >
+            {v.label}
+          </button>
+        ))}
+      </div>
+      {view === 'pending' ? <PendingReports /> : <IncidentStatusTable />}
+    </div>
+  )
+}
+
+function PendingReports() {
   const [reports, setReports] = useState<AdminIncident[] | null>(null)
   const [error, setError] = useState(false)
   // Bumped by Retry to re-run the fetch effect.

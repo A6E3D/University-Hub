@@ -319,6 +319,7 @@ async def list_for_moderation(db: AsyncSession, moderation_status: str) -> list[
             is_anonymous=report.is_anonymous,
             report_type=report.report_type,
             moderation_status=report.moderation_status,
+            resolution_status=report.resolution_status,
             created_at=report.created_at,
         )
         for report, category_name, building_name, reporter_name in rows.all()
@@ -330,6 +331,21 @@ async def approve(db: AsyncSession, report_id: int) -> IncidentReport:
     if report is None:
         raise _not_found()
     report.moderation_status = "approved"
+    await db.commit()
+    await db.refresh(report)
+    return report
+
+
+async def set_resolution(db: AsyncSession, report_id: int, resolution_status: str) -> IncidentReport:
+    """Admins move a report through submitted -> in progress -> resolved (in
+    any order, so a mistake can be undone). Pending reports can't be tracked
+    until they're approved."""
+    report = await db.get(IncidentReport, report_id)
+    if report is None:
+        raise _not_found()
+    if report.moderation_status != "approved":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Approve this report before tracking its status")
+    report.resolution_status = resolution_status
     await db.commit()
     await db.refresh(report)
     return report

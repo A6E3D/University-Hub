@@ -199,6 +199,7 @@ class AdminIncidentOut(BaseModel):
     is_anonymous: bool
     report_type: str
     moderation_status: str
+    resolution_status: str
     created_at: datetime
 
 
@@ -206,6 +207,21 @@ class IncidentModerationOut(BaseModel):
     id: int
     reference: str
     moderation_status: str
+
+
+ResolutionStatus = Literal["submitted", "in_progress", "resolved"]
+
+
+class ResolutionIn(BaseModel):
+    """PATCH /admin/incidents/{id}/status."""
+
+    resolution_status: ResolutionStatus
+
+
+class ResolutionOut(BaseModel):
+    id: int
+    reference: str
+    resolution_status: ResolutionStatus
 
 
 class BuildingRef(BaseModel):

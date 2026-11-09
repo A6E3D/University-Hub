@@ -1,9 +1,12 @@
 """Profile endpoints. Owner: Mir Shabab Hasnat (see docs/team-plan.md §3.3)."""
 
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.api_types.users import UserCreate, UserOut
+from backend.api_types.users import ProfileFields, UserCreate, UserOut, UserUpdate
 from backend.auth import AuthenticatedUser, get_current_user
 from backend.db_helper import Settings, get_db, get_settings
 from backend.deps import get_managed_club_ids
@@ -23,8 +26,24 @@ async def _to_out(db: AsyncSession, user: User) -> UserOut:
         full_name=user.full_name,
         role=user.role,
         manages_clubs=bool(await get_managed_club_ids(db, user)),
+        pronouns=user.pronouns,
+        campus_role=user.campus_role,
+        program=user.program,
+        year_of_study=user.year_of_study,
+        interests=user.interests or [],
+        onboarded_at=user.onboarded_at,
         created_at=user.created_at,
     )
+
+
+def _apply_profile(user: User, body: ProfileFields) -> None:
+    user.pronouns = body.pronouns
+    user.campus_role = body.campus_role
+    user.program = body.program
+    user.year_of_study = body.year_of_study
+    user.interests = body.interests
+    # Saving the wizard's answers is what finishes onboarding.
+    user.onboarded_at = user.onboarded_at or datetime.now(UTC)
 
 
 @router.get("/me", response_model=UserOut)
@@ -67,7 +86,39 @@ async def create_me(
         full_name=body.full_name,
         role="admin" if _is_listed_admin(current_user.email, settings) else "user",
     )
+    _apply_profile(user, body)
     db.add(user)
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        # users.id must exist in auth.users. A token can still verify after its
+        # Supabase user was deleted (it's only checked against the signing key),
+        # so say "sign in again" rather than failing with a 500.
+        if "foreign key" in str(exc.orig).lower():
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Your sign-in is no longer valid. Sign out and sign in again.",
+            ) from None
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="A profile with this email already exists"
+        ) from None
+    await db.refresh(user)
+    return await _to_out(db, user)
+
+
+@router.patch("/me", response_model=UserOut)
+async def update_me(
+    body: UserUpdate,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> UserOut:
+    """The setup wizard for an existing profile, and editing your profile."""
+    user = await db.get(User, current_user.id)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User profile not found")
+    user.full_name = body.full_name
+    _apply_profile(user, body)
     await db.commit()
     await db.refresh(user)
     return await _to_out(db, user)

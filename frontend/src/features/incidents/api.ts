@@ -12,6 +12,7 @@ import type {
   IncidentDetail,
   IncidentListItem,
   MyIncident,
+  ResolutionStatus,
   Vote,
   VoteResult,
 } from './types'
@@ -50,6 +51,14 @@ export async function voteOnIncident(id: number, value: Vote): Promise<VoteResul
 
 export async function fetchPendingIncidents(): Promise<AdminIncident[]> {
   return (await httpClient.get<AdminIncident[]>('/admin/incidents', { params: { moderation_status: 'pending' } })).data
+}
+
+export async function fetchApprovedIncidents(): Promise<AdminIncident[]> {
+  return (await httpClient.get<AdminIncident[]>('/admin/incidents', { params: { moderation_status: 'approved' } })).data
+}
+
+export async function setIncidentStatus(id: number, status: ResolutionStatus): Promise<void> {
+  await httpClient.patch(`/admin/incidents/${id}/status`, { resolution_status: status })
 }
 
 export async function approveIncident(id: number): Promise<void> {

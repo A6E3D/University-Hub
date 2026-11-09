@@ -18,6 +18,8 @@ from backend.api_types.incidents import (
     IncidentListItem,
     IncidentModerationOut,
     MyIncidentOut,
+    ResolutionIn,
+    ResolutionOut,
     Severity,
     VoteIn,
     VoteOut,
@@ -132,6 +134,16 @@ async def approve_incident(report_id: int, db: AsyncSession = Depends(get_db)) -
     report = await service.approve(db, report_id)
     return IncidentModerationOut(
         id=report.id, reference=incident_reference(report.id), moderation_status=report.moderation_status
+    )
+
+
+@admin_router.patch("/{report_id}/status", response_model=ResolutionOut)
+async def set_incident_status(
+    report_id: int, body: ResolutionIn, db: AsyncSession = Depends(get_db)
+) -> ResolutionOut:
+    report = await service.set_resolution(db, report_id, body.resolution_status)
+    return ResolutionOut(
+        id=report.id, reference=incident_reference(report.id), resolution_status=report.resolution_status
     )
 
 

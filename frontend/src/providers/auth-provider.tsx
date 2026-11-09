@@ -25,12 +25,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data, error }) => {
+    supabase.auth.getSession().then(async ({ data, error }) => {
       console.log('[auth] getSession() ->', {
         hasSession: !!data.session,
         userId: data.session?.user.id,
         error,
       })
+      // getSession() only reads browser storage, so a session can outlive its
+      // account (deleted in the Supabase dashboard, database reset). Ask the
+      // auth server once; if it says the user is gone, drop the stale session
+      // instead of sending a ghost to onboarding. Network errors keep it.
+      if (data.session) {
+        const { error: userError } = await supabase.auth.getUser()
+        if (userError && [401, 403, 404].includes(userError.status ?? 0)) {
+          console.log('[auth] stored session belongs to a deleted user - signing out', userError)
+          await supabase.auth.signOut({ scope: 'local' })
+          setSession(null)
+          setLoading(false)
+          return
+        }
+      }
       setSession(data.session)
       setLoading(false)
     })
@@ -42,6 +56,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           hasSession: !!session,
           userId: session?.user.id,
         })
+        // The initial session is handled (and checked) by getSession() above;
+        // taking it here too would let a stale one through for a moment.
+        if (event === 'INITIAL_SESSION') return
         setSession(session)
         setLoading(false)
       },
@@ -55,6 +72,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     user: session?.user ?? null,
     loading,
     signInWithGoogle: async () => {
+      // Every sign-in picks an account: forget any saved session first (this
+      // browser only), and `prompt: 'select_account'` makes Google show its
+      // account picker instead of reusing the account it last saw.
+      await supabase.auth.signOut({ scope: 'local' })
       await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {

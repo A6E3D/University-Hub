@@ -103,6 +103,7 @@ export type AdminIncident = {
   is_anonymous: boolean
   report_type: 'quick' | 'form'
   moderation_status: ModerationStatus
+  resolution_status: ResolutionStatus
   created_at: string
 }
 
