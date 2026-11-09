@@ -56,6 +56,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           hasSession: !!session,
           userId: session?.user.id,
         })
+        // The initial session is handled (and checked) by getSession() above;
+        // taking it here too would let a stale one through for a moment.
+        if (event === 'INITIAL_SESSION') return
         setSession(session)
         setLoading(false)
       },
