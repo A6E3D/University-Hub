@@ -72,6 +72,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     user: session?.user ?? null,
     loading,
     signInWithGoogle: async () => {
+      // Every sign-in picks an account: forget any saved session first (this
+      // browser only), and `prompt: 'select_account'` makes Google show its
+      // account picker instead of reusing the account it last saw.
+      await supabase.auth.signOut({ scope: 'local' })
       await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {

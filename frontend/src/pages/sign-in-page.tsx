@@ -1,14 +1,11 @@
-import { Navigate } from 'react-router-dom'
 import { PublicLayout } from '@/components/public-layout'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/providers/auth-provider'
 
+/** Always asks: no skipping ahead with a saved session, and the button always
+ * opens Google's account picker (see signInWithGoogle). */
 export function SignInPage() {
-  const { session, loading, signInWithGoogle } = useAuth()
-
-  if (!loading && session) {
-    return <Navigate to="/dashboard" replace />
-  }
+  const { signInWithGoogle } = useAuth()
 
   return (
     <PublicLayout>
