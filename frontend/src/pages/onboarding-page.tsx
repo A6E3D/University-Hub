@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { apiErrorMessage } from '@/features/events/format'
 import httpClient from '@/http-client'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/providers/auth-provider'
 import { useProfile } from '@/providers/profile-provider'
 import {
   INTERESTS,
@@ -84,6 +85,13 @@ export function OnboardingPage() {
 
 function Wizard({ profile, refresh }: { profile: UserProfile | null; refresh: () => Promise<void> }) {
   const navigate = useNavigate()
+  const { user, signOut } = useAuth()
+  const switchAccount = () => {
+    // Navigate first: clearing the session first would trigger
+    // ProtectedRoute's own redirect to /sign-in (see CLAUDE.md).
+    navigate('/', { replace: true })
+    void signOut()
+  }
   const [fields, setFields] = useState<ProfileFields>(() => initialFields(profile))
   const [step, setStep] = useState(0)
   const [submitting, setSubmitting] = useState(false)
@@ -304,6 +312,13 @@ function Wizard({ profile, refresh }: { profile: UserProfile | null; refresh: ()
                 {submitting ? 'Saving...' : last ? 'Finish' : 'Continue'} <span className="text-lg leading-none">↗</span>
               </Button>
             </div>
+
+            <p className="border-t border-line pt-3 text-[13px] text-muted-foreground">
+              Signed in as {user?.email ?? 'your Google account'}.{' '}
+              <button type="button" onClick={switchAccount} className="font-medium text-foreground underline">
+                Not you? Sign out
+              </button>
+            </p>
           </div>
         </form>
       </div>
