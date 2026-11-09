@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api_types.users import ProfileFields, UserCreate, UserOut, UserUpdate
@@ -87,7 +88,21 @@ async def create_me(
     )
     _apply_profile(user, body)
     db.add(user)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        # users.id must exist in auth.users. A token can still verify after its
+        # Supabase user was deleted (it's only checked against the signing key),
+        # so say "sign in again" rather than failing with a 500.
+        if "foreign key" in str(exc.orig).lower():
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Your sign-in is no longer valid. Sign out and sign in again.",
+            ) from None
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="A profile with this email already exists"
+        ) from None
     await db.refresh(user)
     return await _to_out(db, user)
 
