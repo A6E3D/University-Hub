@@ -1,30 +1,29 @@
 // Owner: Mir Shabab Hasnat (P0 shared page). The signed-in home is the campus
 // map (Claude Design "University Hub", screen 01 Map dashboard): a side panel
-// that lists what's on, shows the selected pin's details or the quick incident
-// report, and a full-bleed map with filter chips, a legend and quick actions.
+// that lists what's on or shows the selected pin's details, and a full-bleed
+// map with filter chips, a legend, building labels and "Incident now".
 import type { Map as LeafletMap } from 'leaflet'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMap, useMapEvents } from 'react-leaflet'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { toast } from 'sonner'
 import { CampusMap } from '@/components/map/campus-map'
 import { Input } from '@/components/ui/input'
 import { ActivityList } from '@/features/dashboard/activity-list'
 import { BuildingLabels } from '@/features/dashboard/building-labels'
 import { DashboardPins } from '@/features/dashboard/dashboard-pins'
 import { EventPanel } from '@/features/dashboard/event-panel'
-import { FOLLOW_ZOOM, FollowUser, MyLocationMarker, RecenterButton } from '@/features/dashboard/my-location'
+import { FollowUser, MyLocationMarker, RecenterButton } from '@/features/dashboard/my-location'
 import { matchesFilter, matchesSearch, type DashboardFilter } from '@/features/dashboard/items'
 import { FilterChips, MapLegend } from '@/features/dashboard/map-overlays'
-import { DraftPin, QuickReport } from '@/features/dashboard/quick-report'
+import { IncidentNowButton } from '@/features/dashboard/incident-now'
+import { useSignals } from '@/features/dashboard/signals'
 import { useCurrentLocation } from '@/features/dashboard/use-current-location'
 import { useDashboardData } from '@/features/dashboard/use-dashboard-data'
 import { HeatLayer } from '@/features/incidents/components/heat-layer'
 import { IncidentCard } from '@/features/incidents/components/incident-card'
-import { CAMPUS_CENTER, isOnCampus } from '@/lib/campus'
 import { useProfile } from '@/providers/profile-provider'
 
-/** Hands the Leaflet map instance up, so "Incident here" can start at its centre. */
+/** Hands the Leaflet map instance up to the page. */
 function MapHandle({ onReady }: { onReady: (map: LeafletMap) => void }) {
   const map = useMap()
   useEffect(() => onReady(map), [map, onReady])
@@ -45,6 +44,7 @@ export function DashboardPage() {
   const { isAdmin, isClubAdmin } = useProfile()
   const { items, buildings, loading, error, reload } = useDashboardData()
   const location = useCurrentLocation()
+  const { signals, reload: reloadSignals } = useSignals()
 
   // ?heat=1 turns the heat map on; ?incident=ID opens that incident (links
   // from the incidents table).
@@ -86,7 +86,6 @@ export function DashboardPage() {
     )
   }, [params, setParams])
   const [hoverKey, setHoverKey] = useState<string | null>(null)
-  const [draft, setDraft] = useState<[number, number] | null>(null)
   const mapRef = useRef<LeafletMap | null>(null)
   const keepMap = useCallback((map: LeafletMap) => {
     mapRef.current = map
@@ -98,43 +97,26 @@ export function DashboardPage() {
   )
   const selected = items.find((item) => item.key === selectedKey) ?? null
 
+  // Reports weigh by severity; each "Incident now" signal counts like a
+  // medium report (signals are never pins - this is the only place they show).
   const heatPoints = useMemo(
-    () =>
-      items.flatMap((item): [number, number, number][] =>
+    (): [number, number, number][] => [
+      ...items.flatMap((item): [number, number, number][] =>
         item.kind === 'incident' ? [[item.latLng[0], item.latLng[1], item.incident.weight]] : [],
       ),
-    [items],
+      ...signals.filter((sig) => sig.kind === 'incident').map((sig): [number, number, number] => [sig.latitude, sig.longitude, 0.7]),
+    ],
+    [items, signals],
   )
 
   const select = (key: string) => {
-    setDraft(null)
     setSelectedKey(key)
     // The map pans to the pin, so stop following until Re-center.
     setFollowing(false)
   }
 
-  /** "Incident here" means where you're standing: your location when it's on
-   * campus, otherwise the middle of the map (drag the pin from there). */
-  const startQuickReport = () => {
-    setSelectedKey(null)
-    const here = location.position
-    if (here && isOnCampus(here)) {
-      setDraft(here)
-      mapRef.current?.flyTo(here, Math.max(mapRef.current.getZoom(), FOLLOW_ZOOM))
-      return
-    }
-    const c = mapRef.current?.getCenter()
-    setDraft(c ? [c.lat, c.lng] : [CAMPUS_CENTER[0], CAMPUS_CENTER[1]])
-    if (here) toast("You're not on campus - drag the pin to where it happened.")
-    else if (location.status === 'denied') toast('Location is blocked - drag the pin to where it happened.')
-  }
-
   let panel: React.ReactNode
-  if (draft) {
-    panel = (
-      <QuickReport position={draft} buildings={buildings} onCancel={() => setDraft(null)} onSubmitted={() => setDraft(null)} />
-    )
-  } else if (selected?.kind === 'event') {
+  if (selected?.kind === 'event') {
     panel = <EventPanel key={selected.key} event={selected.event} onBack={() => setSelectedKey(null)} />
   } else if (selected?.kind === 'incident') {
     panel = (
@@ -189,12 +171,11 @@ export function DashboardPage() {
       <div className="relative order-1 h-[60svh] min-w-0 flex-1 md:h-auto">
         <CampusMap className="absolute inset-0 h-full min-h-0">
           <MapHandle onReady={keepMap} />
-          {/* Not during a quick report, so a stray tap can't throw it away. */}
-          {!draft && <MapBackgroundClick onClick={() => setSelectedKey(null)} />}
+          <MapBackgroundClick onClick={() => setSelectedKey(null)} />
           {heat && <HeatLayer points={heatPoints} />}
           <BuildingLabels buildings={buildings} />
           <DashboardPins
-            items={draft ? [] : visible}
+            items={visible}
             selectedKey={selectedKey}
             hoverKey={hoverKey}
             onSelect={select}
@@ -206,27 +187,29 @@ export function DashboardPage() {
             recenterKey={recenterKey}
             onUserMove={() => setFollowing(false)}
           />
-          {draft && <DraftPin position={draft} onMove={setDraft} />}
         </CampusMap>
 
-        {!draft && <FilterChips value={filter} onChange={setFilter} heat={heat} onHeatChange={setHeat} />}
+        <FilterChips value={filter} onChange={setFilter} heat={heat} onHeatChange={setHeat} />
         <MapLegend />
         <RecenterButton location={location} following={following} onRecenter={recenter} />
 
-        {!draft && (
-          <div className="absolute bottom-6 left-1/2 z-[1000] flex -translate-x-1/2 gap-3">
-            <button type="button" onClick={startQuickReport} className={`${quickButton} bg-brand-orange`}>
-              <span className="grid size-[26px] place-items-center rounded-[4px] bg-ink text-[17px] text-brand-orange">!</span>
-              Incident here
+        <div className="absolute bottom-6 left-1/2 z-[1000] flex -translate-x-1/2 gap-3">
+          <IncidentNowButton
+            location={location}
+            buildings={buildings}
+            className={quickButton}
+            onSent={() => {
+              setHeat(true)
+              reloadSignals()
+            }}
+          />
+          {(isAdmin || isClubAdmin) && (
+            <button type="button" onClick={() => navigate('/events/new')} className={`${quickButton} bg-brand-pink`}>
+              <span className="grid size-[26px] place-items-center rounded-full bg-ink text-[19px] text-brand-pink">+</span>
+              New event
             </button>
-            {(isAdmin || isClubAdmin) && (
-              <button type="button" onClick={() => navigate('/events/new')} className={`${quickButton} bg-brand-pink`}>
-                <span className="grid size-[26px] place-items-center rounded-full bg-ink text-[19px] text-brand-pink">+</span>
-                New event
-              </button>
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   )
