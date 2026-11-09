@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import { CampusMap } from '@/components/map/campus-map'
 import { Input } from '@/components/ui/input'
 import { ActivityList } from '@/features/dashboard/activity-list'
+import { BuildingLabels } from '@/features/dashboard/building-labels'
 import { DashboardPins } from '@/features/dashboard/dashboard-pins'
 import { EventPanel } from '@/features/dashboard/event-panel'
 import { FOLLOW_ZOOM, FollowUser, MyLocationMarker, RecenterButton } from '@/features/dashboard/my-location'
@@ -190,6 +191,7 @@ export function DashboardPage() {
           {/* Not during a quick report, so a stray tap can't throw it away. */}
           {!draft && <MapBackgroundClick onClick={() => setSelectedKey(null)} />}
           {heat && <HeatLayer points={heatPoints} />}
+          <BuildingLabels buildings={buildings} />
           <DashboardPins
             items={draft ? [] : visible}
             selectedKey={selectedKey}
