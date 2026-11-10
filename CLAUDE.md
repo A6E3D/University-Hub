@@ -11,9 +11,10 @@ cd backend
 poetry install
 poetry run uvicorn backend.backend_api:app --reload --port 8000
 poetry run python -m backend.seed   # idempotent demo data
+poetry run pytest -v                # backend tests (dev deps: pytest, pytest-asyncio, aiosqlite, httpx)
 ```
 
-No test suite or lint config exists yet for the backend (`backend/tests/` is an empty placeholder package).
+Backend tests in `backend/tests/` run against an in-memory SQLite database with `get_db` and `get_current_user` overridden, so they need no Supabase project; each file defines its own `env` fixture (see `test_clubs_api.py`). Who tests what, the test cases and the bug process are in `docs/qa-plan.md`. There is no lint config for the backend.
 
 ### Frontend (`frontend/`, Vite + React + TypeScript)
 
