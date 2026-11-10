@@ -42,6 +42,9 @@ export type ClubRequest = {
   requested_by: { id: string; full_name: string; email: string }
   executives: { user_id: string; full_name: string; email: string; title: string | null }[]
   created_at: string
+  /** Who decided and when. Both null while the request is pending. */
+  reviewed_by: { id: string; full_name: string; email: string } | null
+  reviewed_at: string | null
 }
 
 export type ClubEventRef = { id: number; title: string; start_time: string }

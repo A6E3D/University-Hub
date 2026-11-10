@@ -150,6 +150,8 @@ async def test_admin_review_flow_and_roles(env):
 
     ok = await c.post(f"/admin/clubs/{club_id}/approve")
     assert ok.status_code == 200 and ok.json()["status"] == "approved"
+    # The decision records who made it and when (shown in the admin UI).
+    assert ok.json()["reviewed_by"]["email"] and ok.json()["reviewed_at"] is not None
     assert (await c.post(f"/admin/clubs/{club_id}/approve")).status_code == 409
     assert (await c.post(f"/admin/clubs/{club_id}/reject", json={"reason": "late"})).status_code == 409
     assert (await c.get("/admin/clubs")).json() == []
