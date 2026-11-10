@@ -1,13 +1,128 @@
-// Owner: Borhan Uddin (B6, B7).
+// Owner: Borhan Uddin (B6, B7). US-4.1A campus map + US-4.2A interactable
+// event pins, laid out like design screen 01 (docs/team-plan.md §6.3).
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { CampusMap } from '@/components/map/campus-map'
+import { apiErrorMessage } from '@/features/events/format'
+import { listMapEvents } from '@/features/map/api'
+import { EventList } from '@/features/map/components/event-list'
+import { EventPanel } from '@/features/map/components/event-panel'
+import { EventPins } from '@/features/map/components/event-pins'
 import { PinPlacementControl } from '@/features/map/components/pin-placement-control'
+import type { MapEventPin } from '@/features/map/types'
+
+type Loaded = { version: number; pins: MapEventPin[] | null; error: string | null }
 
 export function CampusMapPage() {
+  const { pins, error, refetch } = useMapEvents()
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [hoverId, setHoverId] = useState<number | null>(null)
+  const [moveEventId, setMoveEventId] = useState<number | null>(null)
+
+  // Derived, so a pin that disappears on refetch (cancelled, moved off the
+  // list) just drops the sidebar back to the list.
+  const selected = pins?.find((pin) => pin.id === selectedId) ?? null
+
+  // Abeed's control calls this when placement ends, from "Move pin" or from
+  // its own "Place a pin" button. A saved pin only shows up after a refetch.
+  const onPlacementDone = useCallback(
+    (saved: boolean) => {
+      setMoveEventId(null)
+      if (saved) refetch()
+    },
+    [refetch],
+  )
+
+  // While a pin is being moved, Abeed's control draws its own draggable
+  // marker for it; hide ours so there aren't two pins for one event.
+  const visiblePins = pins?.filter((pin) => pin.id !== moveEventId) ?? []
+
   return (
-    <div className="flex h-[calc(100svh-3.5rem)] flex-col">
-      <CampusMap>
-        <PinPlacementControl moveEventId={null} onDone={() => {}} />
-      </CampusMap>
+    <div className="flex flex-col min-[860px]:h-[calc(100svh-4rem)] min-[860px]:flex-row">
+      <aside className="order-2 w-full border-t-2 border-foreground bg-card min-[860px]:order-1 min-[860px]:w-[390px] min-[860px]:shrink-0 min-[860px]:overflow-y-auto min-[860px]:border-t-0 min-[860px]:border-r-2">
+        {selected ? (
+          <EventPanel
+            key={selected.id}
+            pin={selected}
+            onBack={() => setSelectedId(null)}
+            onMove={() => setMoveEventId(selected.id)}
+            moving={moveEventId !== null}
+          />
+        ) : (
+          <EventList pins={pins} error={error} onRetry={refetch} onSelect={setSelectedId} onHover={setHoverId} />
+        )}
+      </aside>
+
+      <div className="relative order-1 h-[60svh] min-w-0 flex-1 min-[860px]:order-2 min-[860px]:h-auto">
+        <CampusMap>
+          <EventPins pins={visiblePins} selectedId={selectedId} hoverId={hoverId} onSelect={setSelectedId} />
+          <PinPlacementControl moveEventId={moveEventId} onDone={onPlacementDone} />
+        </CampusMap>
+
+        {/* Overlays are siblings of the map (not Leaflet children), so their
+            clicks never reach Leaflet. Hidden on phones, where Abeed's
+            placement panel spans the full width of the map. */}
+        <Legend />
+
+        {pins !== null && pins.length === 0 && (
+          <div className="pointer-events-none absolute inset-0 z-[1000] grid place-items-center p-4">
+            <div className="rounded-xl border-2 border-foreground bg-card px-5 py-4 text-eyebrow shadow-hard-lg">
+              No events available
+            </div>
+          </div>
+        )}
+      </div>
     </div>
+  )
+}
+
+/** GET /map/events. `refetch` keeps showing the current pins until the new
+ * ones arrive, so saving a pin doesn't blank the map. */
+function useMapEvents() {
+  const [version, setVersion] = useState(0)
+  const [loaded, setLoaded] = useState<Loaded>({ version: -1, pins: null, error: null })
+  const hasPins = useRef(false)
+
+  useEffect(() => {
+    let active = true
+    listMapEvents()
+      .then((pins) => {
+        if (!active) return
+        hasPins.current = true
+        setLoaded({ version, pins, error: null })
+      })
+      .catch((e: unknown) => {
+        if (!active) return
+        const message = apiErrorMessage(e, "Couldn't load events.")
+        // With pins already on screen, keep them and just say so.
+        if (hasPins.current) toast.error(`Couldn't refresh the map. ${message}`)
+        setLoaded((prev) => ({ version, pins: prev.pins, error: message }))
+      })
+    return () => {
+      active = false
+    }
+  }, [version])
+
+  const refetch = useCallback(() => setVersion((v) => v + 1), [])
+  return { pins: loaded.pins, error: loaded.error, refetch }
+}
+
+function Legend() {
+  return (
+    <div className="absolute top-3 right-3 z-[1000] hidden flex-col gap-1.5 rounded-lg border-2 border-foreground bg-card px-3 py-2.5 shadow-hard sm:flex">
+      <span className="text-eyebrow text-muted-foreground">Legend</span>
+      <LegendRow className="bg-brand-mint" label="Live now" />
+      <LegendRow className="bg-brand-pink" label="Upcoming" />
+      <LegendRow className="bg-brand-yellow" label="Selected" />
+    </div>
+  )
+}
+
+function LegendRow({ className, label }: { className: string; label: string }) {
+  return (
+    <span className="flex items-center gap-2 font-mono text-xs uppercase">
+      <span className={`size-3.5 rounded-full border-2 border-ink ${className}`} aria-hidden />
+      {label}
+    </span>
   )
 }
