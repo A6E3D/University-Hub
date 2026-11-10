@@ -53,6 +53,18 @@ export function useDashboardData() {
     }
   }, [attempt])
 
+  useEffect(() => {
+    const nextEnd = state.items
+      .filter((item) => item.kind === 'event')
+      .map((item) => Date.parse(item.event.end_time))
+      .filter((endTime) => endTime > Date.now())
+      .reduce<number | null>((earliest, endTime) => (earliest === null || endTime < earliest ? endTime : earliest), null)
+    if (nextEnd === null) return
+
+    const timer = setTimeout(() => setAttempt((n) => n + 1), Math.max(0, nextEnd - Date.now() + 100))
+    return () => clearTimeout(timer)
+  }, [state.items])
+
   const reload = useCallback(() => setAttempt((n) => n + 1), [])
   return { ...state, reload }
 }
