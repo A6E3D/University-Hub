@@ -116,14 +116,20 @@ function EditEventForm({ event, buildings }: EditData) {
   const submit = async (formEvent: FormEvent<HTMLFormElement>) => {
     formEvent.preventDefault()
     if (saving) return
-    setSaving(true)
     setError(null)
+    const start = new Date(startTime)
+    const end = new Date(endTime)
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
+      setError('The end time must be after the start time.')
+      return
+    }
+    setSaving(true)
     const body: EventWriteBody = {
       club_id: event.club.id,
       title: title.trim(),
       description: description.trim(),
-      start_time: new Date(startTime).toISOString(),
-      end_time: new Date(endTime).toISOString(),
+      start_time: start.toISOString(),
+      end_time: end.toISOString(),
       cost: Number(cost),
       poster_url: posterUrl.trim() || null,
       free_food: freeFood,
@@ -179,7 +185,9 @@ function EditEventForm({ event, buildings }: EditData) {
               <option key={building.id} value={building.id}>{building.name}</option>
             ))}
           </select>
-          {selectedBuilding && <BuildingLabel name={selectedBuilding.name} className="normal-case" />}
+          {selectedBuilding && (
+            <BuildingLabel code={selectedBuilding.code} name={selectedBuilding.name} className="normal-case" />
+          )}
         </label>
         <label className="flex flex-col gap-1.5 font-mono text-xs uppercase">
           Room or location details

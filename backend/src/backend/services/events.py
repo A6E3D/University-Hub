@@ -185,11 +185,16 @@ async def sign_up(db: AsyncSession, user: User, event_id: int) -> EventCard:
 
 
 async def get_detail(db: AsyncSession, user: User, event_id: int) -> EventDetail:
-    """GET /events/{id}. Drafts are only visible to their club managers."""
+    """GET /events/{id}. Drafts and unjoined cancelled events are manager-only."""
     row = (await db.execute(card_select().where(Event.id == event_id))).first()
     managed = await get_managed_club_ids(db, user)
 
-    if row is None or (row.Event.status == "draft" and row.Event.club_id not in managed):
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
+    if row.Event.club_id not in managed and (
+        row.Event.status == "draft"
+        or (row.Event.status == "cancelled" and not await is_signed_up(db, user, event_id))
+    ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
 
     return _to_detail(row, utc_now(), managed)
