@@ -3,6 +3,7 @@
 import { format } from 'date-fns'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { BuildingLabel } from '@/components/building-label'
 import { Page } from '@/components/page'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -84,9 +85,11 @@ export function MyReportsPage() {
                     <TableCell className="font-mono text-[13px]">{report.reference}</TableCell>
                     <TableCell className="max-w-[360px] whitespace-normal">
                       <div className="font-bold">{report.category}</div>
-                      <div className="line-clamp-1 text-[13px] text-muted-foreground">
-                        {[report.building_name, report.location_text].filter(Boolean).join(' · ') || report.description}
-                      </div>
+                      <BuildingLabel
+                        name={report.building_name}
+                        fallback={report.location_text ?? report.description}
+                        className="line-clamp-1 text-[13px] text-muted-foreground"
+                      />
                     </TableCell>
                     <TableCell>
                       <Badge variant={SEVERITY_BADGE[report.severity]}>{SEVERITY_LABEL[report.severity]}</Badge>
