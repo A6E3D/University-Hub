@@ -1,6 +1,7 @@
 // Owner: Borhan Uddin (B6, B7). US-4.1A campus map + US-4.2A interactable
 // event pins, laid out like design screen 01 (docs/team-plan.md §6.3).
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { CampusMap } from '@/components/map/campus-map'
 import { apiErrorMessage } from '@/features/events/format'
@@ -10,11 +11,27 @@ import { EventPanel } from '@/features/map/components/event-panel'
 import { EventPins } from '@/features/map/components/event-pins'
 import { PinPlacementControl } from '@/features/map/components/pin-placement-control'
 import type { MapEventPin } from '@/features/map/types'
+import { type When, parseWhen, whenRange } from '@/features/map/when'
 
-type Loaded = { version: number; pins: MapEventPin[] | null; error: string | null }
+type Loaded = { key: string; pins: MapEventPin[] | null; error: string | null }
 
 export function CampusMapPage() {
-  const { pins, error, refetch } = useMapEvents()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const when = parseWhen(searchParams.get('when'))
+  const { pins, error, refreshing, refetch } = useMapEvents(when)
+
+  const setWhen = (next: When) =>
+    setSearchParams(
+      (prev) => {
+        // Copy so other params (e.g. ?event=) survive.
+        const params = new URLSearchParams(prev)
+        if (next === 'all') params.delete('when')
+        else params.set('when', next)
+        return params
+      },
+      // Switching filters shouldn't fill the Back button's history.
+      { replace: true },
+    )
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [hoverId, setHoverId] = useState<number | null>(null)
   const [moveEventId, setMoveEventId] = useState<number | null>(null)
@@ -49,7 +66,16 @@ export function CampusMapPage() {
             moving={moveEventId !== null}
           />
         ) : (
-          <EventList pins={pins} error={error} onRetry={refetch} onSelect={setSelectedId} onHover={setHoverId} />
+          <EventList
+            pins={pins}
+            error={error}
+            when={when}
+            onWhenChange={setWhen}
+            refreshing={refreshing}
+            onRefresh={refetch}
+            onSelect={setSelectedId}
+            onHover={setHoverId}
+          />
         )}
       </aside>
 
@@ -76,35 +102,46 @@ export function CampusMapPage() {
   )
 }
 
-/** GET /map/events. `refetch` keeps showing the current pins until the new
- * ones arrive, so saving a pin doesn't blank the map. */
-function useMapEvents() {
+/** GET /map/events for the date filter. A refetch or filter change keeps
+ * showing the current pins until the new ones arrive (`refreshing` is true
+ * meanwhile), so saving a pin doesn't blank the map. */
+function useMapEvents(when: When) {
   const [version, setVersion] = useState(0)
-  const [loaded, setLoaded] = useState<Loaded>({ version: -1, pins: null, error: null })
+  const [loaded, setLoaded] = useState<Loaded>({ key: '', pins: null, error: null })
   const hasPins = useRef(false)
+  const key = `${when}#${version}`
 
   useEffect(() => {
     let active = true
-    listMapEvents()
+    // Computed per request, so "Today" still means today after midnight.
+    listMapEvents(whenRange(when))
       .then((pins) => {
         if (!active) return
         hasPins.current = true
-        setLoaded({ version, pins, error: null })
+        setLoaded({ key, pins, error: null })
       })
       .catch((e: unknown) => {
         if (!active) return
         const message = apiErrorMessage(e, "Couldn't load events.")
         // With pins already on screen, keep them and just say so.
         if (hasPins.current) toast.error(`Couldn't refresh the map. ${message}`)
-        setLoaded((prev) => ({ version, pins: prev.pins, error: message }))
+        setLoaded((prev) => ({ key, pins: prev.pins, error: message }))
       })
     return () => {
       active = false
     }
-  }, [version])
+  }, [key, when])
 
   const refetch = useCallback(() => setVersion((v) => v + 1), [])
-  return { pins: loaded.pins, error: loaded.error, refetch }
+
+  // Coming back to the tab (e.g. after editing an event elsewhere) shows
+  // fresh pins without a manual refresh.
+  useEffect(() => {
+    window.addEventListener('focus', refetch)
+    return () => window.removeEventListener('focus', refetch)
+  }, [refetch])
+
+  return { pins: loaded.pins, error: loaded.error, refreshing: loaded.key !== key, refetch }
 }
 
 function Legend() {
