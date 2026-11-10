@@ -8,10 +8,14 @@ type EventPinsProps = {
   pins: MapEventPin[]
   selectedId: number | null
   hoverId: number | null
+  /** The deep-linked event: when it's selected, fly and zoom in to it
+   * instead of just panning. */
+  flyToId?: number | null
   onSelect: (id: number) => void
 }
 
 const SIZE = { normal: 26, hover: 32, selected: 36 }
+const FLY_ZOOM = 17
 
 /** Pixel offsets that fan out events sharing the same spot (events placed
  * at a building all get that building's exact coordinates). */
@@ -36,19 +40,24 @@ function spreadOffsets(pins: MapEventPin[]): Map<number, [number, number]> {
   return offsets
 }
 
-export function EventPins({ pins, selectedId, hoverId, onSelect }: EventPinsProps) {
+export function EventPins({ pins, selectedId, hoverId, flyToId = null, onSelect }: EventPinsProps) {
   const map = useMap()
   const offsets = useMemo(() => spreadOffsets(pins), [pins])
 
   // Bring the selected pin into view, also when it was picked from the list.
+  // One effect for both moves, so a pan and a fly never fight each other.
   const selected = pins.find((pin) => pin.id === selectedId)
   const selectedLat = selected?.latitude
   const selectedLng = selected?.longitude
+  const fly = selectedId !== null && selectedId === flyToId
   useEffect(() => {
-    if (selectedLat !== undefined && selectedLng !== undefined) {
+    if (selectedLat === undefined || selectedLng === undefined) return
+    if (fly) {
+      map.flyTo([selectedLat, selectedLng], Math.max(map.getZoom(), FLY_ZOOM), { duration: 0.8 })
+    } else {
       map.panTo([selectedLat, selectedLng], { animate: true })
     }
-  }, [map, selectedLat, selectedLng])
+  }, [map, selectedLat, selectedLng, fly])
 
   return pins.map((pin) => {
     const isSelected = pin.id === selectedId
