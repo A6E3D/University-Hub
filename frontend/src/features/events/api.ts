@@ -43,6 +43,18 @@ export async function listManagedEvents(): Promise<EventDetail[]> {
   return (await httpClient.get<EventDetail[]>('/events/managed')).data
 }
 
+export async function listMyEvents(): Promise<EventDetail[]> {
+  return (await httpClient.get<EventDetail[]>('/events/mine')).data
+}
+
+export async function isSignedUpForEvent(id: number): Promise<boolean> {
+  return (await httpClient.get<boolean>(`/events/${id}/signup`)).data
+}
+
+export async function signUpForEvent(id: number): Promise<EventCard> {
+  return (await httpClient.post<EventCard>(`/events/${id}/signup`)).data
+}
+
 export async function listHostableClubs(): Promise<ClubRef[]> {
   return (await httpClient.get<ClubRef[]>('/events/hostable-clubs')).data
 }

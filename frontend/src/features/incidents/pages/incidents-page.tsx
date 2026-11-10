@@ -4,6 +4,7 @@
 import { format, formatDistanceToNowStrict, isToday, parseISO } from 'date-fns'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { BuildingLabel } from '@/components/building-label'
 import { Page } from '@/components/page'
 import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -158,9 +159,11 @@ export function IncidentsPage() {
               <div className="font-mono text-xs">{incident.reference}</div>
               <div className="truncate text-[15px] font-bold">{incident.description}</div>
               <div className="text-sm">{incident.category}</div>
-              <div className="truncate text-sm">
-                {[incident.building_name, incident.location_text].filter(Boolean).join(' · ') || 'On campus'}
-              </div>
+              <BuildingLabel
+                name={incident.building_name}
+                fallback={incident.location_text ?? 'On campus'}
+                className="truncate text-sm"
+              />
               <div>
                 <span
                   className={cn(

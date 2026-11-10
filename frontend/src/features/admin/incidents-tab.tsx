@@ -5,6 +5,7 @@ import { format } from 'date-fns'
 import { useEffect, useState } from 'react'
 import { Marker } from 'react-leaflet'
 import { toast } from 'sonner'
+import { BuildingLabel } from '@/components/building-label'
 import { CampusMap } from '@/components/map/campus-map'
 import {
   AlertDialog,
@@ -224,7 +225,7 @@ function PendingReports() {
                 <div>
                   <dt className="text-eyebrow text-muted-foreground">Where</dt>
                   <dd className="font-bold">
-                    {[open.building_name, open.location_text].filter(Boolean).join(' · ') || 'Pin only'}
+                    <BuildingLabel name={open.building_name} fallback={open.location_text ?? 'Pin only'} />
                   </dd>
                 </div>
               </dl>
