@@ -63,6 +63,12 @@ class ClubRequestOut(BaseModel):
     requested_by: UserRef
     executives: list[ExecutiveOut]
     created_at: datetime
+    # Added later (additive, per the contract rule): who made the decision and
+    # when. Both are None while the request is pending. The DB columns
+    # (clubs.reviewed_by / reviewed_at) already existed and were already set
+    # on approve/reject; they just weren't exposed.
+    reviewed_by: UserRef | None = None
+    reviewed_at: datetime | None = None
 
 
 class ClubSummaryOut(BaseModel):

@@ -149,10 +149,12 @@ async def to_request_out(db: AsyncSession, clubs: list[Club]) -> list[ClubReques
     if not clubs:
         return []
     club_ids = [c.id for c in clubs]
-    requester_ids = {c.requested_by for c in clubs}
+    # Requesters and reviewers come from one query on `users`, so adding the
+    # reviewer to the response didn't add a database round trip.
+    user_ids = {c.requested_by for c in clubs} | {c.reviewed_by for c in clubs if c.reviewed_by}
 
     requesters = {
-        u.id: u for u in (await db.scalars(select(User).where(User.id.in_(requester_ids)))).all()
+        u.id: u for u in (await db.scalars(select(User).where(User.id.in_(user_ids)))).all()
     }
     exec_rows = (
         await db.execute(
@@ -184,6 +186,14 @@ async def to_request_out(db: AsyncSession, clubs: list[Club]) -> list[ClubReques
                 requested_by=UserRef(id=r.id, full_name=r.full_name, email=r.email),
                 executives=execs.get(c.id, []),
                 created_at=c.created_at,
+                # The reviewer's profile row can be gone (FK is SET NULL), so
+                # fall back to None instead of failing the whole list.
+                reviewed_by=(
+                    UserRef(id=rev.id, full_name=rev.full_name, email=rev.email)
+                    if (rev := requesters.get(c.reviewed_by)) is not None
+                    else None
+                ),
+                reviewed_at=c.reviewed_at,
             )
         )
     return out
