@@ -23,7 +23,7 @@ export function CampusMapPage() {
   const setWhen = (next: When) =>
     setSearchParams(
       (prev) => {
-        // Copy so other params (e.g. ?event=) survive.
+        // Copy so any other query params survive.
         const params = new URLSearchParams(prev)
         if (next === 'all') params.delete('when')
         else params.set('when', next)
@@ -35,27 +35,6 @@ export function CampusMapPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [hoverId, setHoverId] = useState<number | null>(null)
   const [moveEventId, setMoveEventId] = useState<number | null>(null)
-
-  // ?event=<id> deep link (the event page's "View on map"). Handled once per
-  // id, after the pins for the current filter have loaded: afterwards the
-  // user can deselect or pick other pins, and a refetch (focus, Refresh,
-  // saved pin) won't snap the selection back to the linked event.
-  const linkedId = parseId(searchParams.get('event'))
-  const [handledLinkId, setHandledLinkId] = useState<number | null>(null)
-  const [missingLinkId, setMissingLinkId] = useState<number | null>(null)
-  if (linkedId !== null && linkedId !== handledLinkId && pins !== null && !refreshing) {
-    // Adjusting state during render (React's documented alternative to a
-    // setState-in-effect): it re-renders straight away with the selection.
-    setHandledLinkId(linkedId)
-    if (pins.some((pin) => pin.id === linkedId)) setSelectedId(linkedId)
-    else setMissingLinkId(linkedId)
-  }
-  useEffect(() => {
-    // The toast id stops a duplicate if the same miss is reported twice.
-    if (missingLinkId !== null) {
-      toast.error('This event has no map location yet', { id: `map-missing-${missingLinkId}` })
-    }
-  }, [missingLinkId])
 
   // Derived, so a pin that disappears on refetch (cancelled, moved off the
   // list) just drops the sidebar back to the list.
@@ -102,13 +81,7 @@ export function CampusMapPage() {
 
       <div className="relative order-1 h-[60svh] min-w-0 flex-1 min-[860px]:order-2 min-[860px]:h-auto">
         <CampusMap>
-          <EventPins
-            pins={visiblePins}
-            selectedId={selectedId}
-            hoverId={hoverId}
-            flyToId={handledLinkId}
-            onSelect={setSelectedId}
-          />
+          <EventPins pins={visiblePins} selectedId={selectedId} hoverId={hoverId} onSelect={setSelectedId} />
           <PinPlacementControl moveEventId={moveEventId} onDone={onPlacementDone} />
         </CampusMap>
 
@@ -169,11 +142,6 @@ function useMapEvents(when: When) {
   }, [refetch])
 
   return { pins: loaded.pins, error: loaded.error, refreshing: loaded.key !== key, refetch }
-}
-
-/** A positive integer id from the URL, else null (ignores "?event=abc"). */
-function parseId(value: string | null): number | null {
-  return value !== null && /^\d+$/.test(value) && Number(value) > 0 ? Number(value) : null
 }
 
 function Legend() {
