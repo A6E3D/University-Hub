@@ -33,9 +33,20 @@ function RequestCard({ request }: { request: ClubRequest }) {
           </div>
         )}
         {request.status === 'approved' && (
-          <Link to={`/clubs/${request.id}`} className={buttonVariants({ variant: 'outline' }) + ' w-fit'}>
-            View club page <span className="text-base leading-none">↗</span>
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link to={`/clubs/${request.id}`} className={buttonVariants({ variant: 'outline' })}>
+              View club page <span className="text-base leading-none">↗</span>
+            </Link>
+            {/* Decision: this is where a club's executives start. The club id
+                rides in the URL so the event form opens with THIS club
+                already chosen (see new-event-page.tsx). */}
+            <Link to={`/events/new?club=${request.id}`} className={buttonVariants()}>
+              Create event <span className="text-base leading-none">↗</span>
+            </Link>
+            <Link to="/events/manage" className={buttonVariants({ variant: 'outline' })}>
+              Manage events
+            </Link>
+          </div>
         )}
         {request.status === 'rejected' && (
           <p className="text-sm text-muted-foreground">
