@@ -82,7 +82,7 @@ async def list_my_reports(db: AsyncSession, reporter: User) -> list[MyIncidentOu
         .join(IncidentCategory, IncidentCategory.id == IncidentReport.category_id)
         .outerjoin(Building, Building.id == IncidentReport.building_id)
         .where(IncidentReport.reporter_id == reporter.id)
-        .order_by(IncidentReport.created_at.desc())
+        .order_by(IncidentReport.created_at.desc(), IncidentReport.id.desc())
     )
     return [
         MyIncidentOut(
@@ -138,7 +138,7 @@ async def heatmap(db: AsyncSession, filters: IncidentFilters) -> HeatmapOut:
         )
         .join(IncidentCategory, IncidentCategory.id == IncidentReport.category_id)
         .outerjoin(Building, Building.id == IncidentReport.building_id)
-        .order_by(IncidentReport.occurred_at.desc()),
+        .order_by(IncidentReport.occurred_at.desc(), IncidentReport.id.desc()),
         filters,
     )
     points = [
@@ -181,7 +181,7 @@ async def list_approved(db: AsyncSession, filters: IncidentFilters) -> list[Inci
         select(IncidentReport, IncidentCategory.name, Building.name, upvotes)
         .join(IncidentCategory, IncidentCategory.id == IncidentReport.category_id)
         .outerjoin(Building, Building.id == IncidentReport.building_id)
-        .order_by(IncidentReport.occurred_at.desc()),
+        .order_by(IncidentReport.occurred_at.desc(), IncidentReport.id.desc()),
         filters,
     )
     return [
@@ -300,7 +300,7 @@ async def list_for_moderation(db: AsyncSession, moderation_status: str) -> list[
         .outerjoin(Building, Building.id == IncidentReport.building_id)
         .join(User, User.id == IncidentReport.reporter_id)
         .where(IncidentReport.moderation_status == moderation_status)
-        .order_by(IncidentReport.created_at.desc())
+        .order_by(IncidentReport.created_at.desc(), IncidentReport.id.desc())
     )
     return [
         AdminIncidentOut(
