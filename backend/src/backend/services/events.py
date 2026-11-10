@@ -11,6 +11,7 @@ from typing import Any, Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy import Select, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api_types.events import ClubRef, EventCard, EventDetail, EventWrite
@@ -135,13 +136,60 @@ async def list_upcoming(
     return [_to_card(row, now) for row in rows]
 
 
+async def list_my_events(db: AsyncSession, user: User) -> list[EventDetail]:
+    """Events the caller signed up for, including ended and cancelled events."""
+    now = utc_now()
+    managed = await get_managed_club_ids(db, user)
+    rows = (
+        await db.execute(
+            card_select()
+            .join(EventSignup, EventSignup.event_id == Event.id)
+            .where(EventSignup.user_id == user.id)
+            .order_by(Event.start_time.desc(), Event.id)
+        )
+    ).all()
+    return [_to_detail(row, now, managed) for row in rows]
+
+
+async def is_signed_up(db: AsyncSession, user: User, event_id: int) -> bool:
+    return await db.get(EventSignup, (event_id, user.id)) is not None
+
+
+async def sign_up(db: AsyncSession, user: User, event_id: int) -> EventCard:
+    event = await db.get(Event, event_id)
+    if event is None or event.status == "draft":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
+    if event.status == "cancelled":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This event has been cancelled",
+        )
+    if event.end_time <= utc_now():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This event has already ended",
+        )
+
+    signup_key = (event_id, user.id)
+    if await db.get(EventSignup, signup_key) is None:
+        db.add(EventSignup(event_id=event_id, user_id=user.id))
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            if await db.get(EventSignup, signup_key) is None:
+                raise
+
+    row = (await db.execute(card_select().where(Event.id == event_id))).one()
+    return _to_card(row, utc_now())
+
+
 async def get_detail(db: AsyncSession, user: User, event_id: int) -> EventDetail:
-    """GET /events/{id}. Drafts and cancelled events are only visible to
-    people who manage the event's club; everyone else gets a 404."""
+    """GET /events/{id}. Drafts are only visible to their club managers."""
     row = (await db.execute(card_select().where(Event.id == event_id))).first()
     managed = await get_managed_club_ids(db, user)
 
-    if row is None or (row.Event.status != "published" and row.Event.club_id not in managed):
+    if row is None or (row.Event.status == "draft" and row.Event.club_id not in managed):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
 
     return _to_detail(row, utc_now(), managed)
@@ -255,6 +303,11 @@ async def update_event(db: AsyncSession, user: User, event_id: int, body: EventW
     """PUT /events/{id}. Moving the event to another club needs the caller to
     manage that club too."""
     event = await get_managed_event(db, user, event_id)
+    if event.end_time <= utc_now():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This event has already ended and can no longer be edited",
+        )
     if body.club_id != event.club_id:
         await ensure_can_manage_club(db, user, body.club_id)
 

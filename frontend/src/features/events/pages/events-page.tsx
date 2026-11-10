@@ -3,7 +3,8 @@
 // 02 Events table (docs/team-plan.md §6).
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { SearchIcon } from 'lucide-react'
+import { CalendarDays, SearchIcon } from 'lucide-react'
+import { BuildingLabel } from '@/components/building-label'
 import { Page } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -97,6 +98,19 @@ export function EventsPage() {
     return { events, counts: { all: pool.length, free, paid: pool.length - free } }
   }, [cost, q])
   const { state, retry } = useRequest(`events?${toSearchParams(cost, q)}`, load)
+  const events = state.status === 'success' ? state.data.events : null
+
+  useEffect(() => {
+    if (!events) return
+    const nextEnd = events
+      .map((event) => Date.parse(event.end_time))
+      .filter((endTime) => endTime > Date.now())
+      .reduce<number | null>((earliest, endTime) => (earliest === null || endTime < earliest ? endTime : earliest), null)
+    if (nextEnd === null) return
+
+    const timer = setTimeout(() => retry(), Math.max(0, nextEnd - Date.now() + 100))
+    return () => clearTimeout(timer)
+  }, [events, retry])
 
   const isFiltered = cost !== 'all' || q !== ''
   const counts = state.status === 'success' ? state.data.counts : null
@@ -146,11 +160,17 @@ export function EventsPage() {
             className="pl-10"
           />
         </div>
-        {state.status === 'success' && (
-          <p className="text-eyebrow" aria-live="polite">
-            {state.data.events.length} {state.data.events.length === 1 ? 'event' : 'events'}
-          </p>
-        )}
+        <div className="flex items-center gap-3">
+          {state.status === 'success' && (
+            <p className="text-eyebrow" aria-live="polite">
+              {state.data.events.length} {state.data.events.length === 1 ? 'event' : 'events'}
+            </p>
+          )}
+          <Button variant="outline" render={<Link to="/events/mine" />}>
+            <CalendarDays aria-hidden="true" />
+            My events
+          </Button>
+        </div>
       </div>
 
       {state.status === 'loading' && <EventsTableSkeleton />}
@@ -245,7 +265,11 @@ function EventRow({ event }: { event: EventCard }) {
         </Link>
       </TableCell>
       <TableCell>
-        <div className="max-w-[220px] truncate">{event.building_name ?? event.location_text}</div>
+        <BuildingLabel
+          name={event.building_name}
+          fallback={event.location_text}
+          className="max-w-[220px]"
+        />
         {event.building_name && event.location_text !== event.building_name && (
           <div className="max-w-[220px] truncate text-xs text-muted-foreground">{event.location_text}</div>
         )}

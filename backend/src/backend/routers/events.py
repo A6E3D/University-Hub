@@ -31,6 +31,12 @@ async def list_events(
     return await service.list_upcoming(db, cost, q)
 
 
+@router.get("/mine", response_model=list[EventDetail])
+async def list_my_events(db: Db, profile: Profile) -> list[EventDetail]:
+    """Events the caller signed up for, including ended and cancelled events."""
+    return await service.list_my_events(db, profile)
+
+
 @router.get("/managed", response_model=list[EventDetail])
 async def list_managed_events(db: Db, profile: Profile) -> list[EventDetail]:
     """Every event (draft, published or cancelled) for the clubs the caller manages."""
@@ -42,6 +48,17 @@ async def list_hostable_clubs(db: Db, profile: Profile) -> list[ClubRef]:
     """The clubs the caller can create events for. Empty until a general
     admin approves their club."""
     return await service.hostable_clubs(db, profile)
+
+
+@router.get("/{event_id}/signup", response_model=bool)
+async def get_event_signup(event_id: int, db: Db, profile: Profile) -> bool:
+    return await service.is_signed_up(db, profile, event_id)
+
+
+@router.post("/{event_id}/signup", response_model=EventCard)
+async def sign_up_for_event(event_id: int, db: Db, profile: Profile) -> EventCard:
+    """Register the caller for a published event that hasn't ended."""
+    return await service.sign_up(db, profile, event_id)
 
 
 @router.post("", response_model=EventDetail, status_code=status.HTTP_201_CREATED)

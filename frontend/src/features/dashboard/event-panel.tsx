@@ -1,9 +1,11 @@
 // Owner: Mir Shabab Hasnat. The dashboard side panel's event detail (design
 // "01 Map dashboard", event selected). Reads GET /events/{id}; the full page
 // (/events/:id, Borhan) is one click away.
+import type { ReactNode } from 'react'
 import { format, parseISO } from 'date-fns'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { BuildingLabel } from '@/components/building-label'
 import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getEvent } from '@/features/events/api'
@@ -32,7 +34,7 @@ export function EventPanel({ event, onBack }: EventPanelProps) {
   }, [event.id])
 
   const live = event.is_happening_now
-  const fact = (label: string, value: string) => (
+  const fact = (label: string, value: ReactNode) => (
     <div>
       <dt className="text-eyebrow text-muted-foreground">{label}</dt>
       <dd className="mt-0.5 text-[15px] font-semibold">{value}</dd>
@@ -89,7 +91,7 @@ export function EventPanel({ event, onBack }: EventPanelProps) {
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
           {fact('When', format(parseISO(event.start_time), 'EEE, MMM d'))}
           {fact('Time', formatEventTime(event.start_time, event.end_time))}
-          {fact('Where', event.building_name ?? 'On campus')}
+          {fact('Where', <BuildingLabel name={event.building_name} fallback="On campus" />)}
           {fact('Room', event.location_text || 'TBA')}
         </dl>
 
