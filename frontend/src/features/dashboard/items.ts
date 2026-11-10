@@ -21,6 +21,34 @@ export const FILTERS: { value: DashboardFilter; label: string; dot: string }[] =
 
 export const isOpen = (incident: IncidentPoint) => incident.resolution_status !== 'resolved'
 
+const BUILDING_SEARCH_ALIASES: Record<string, string[]> = {
+  'agriculture building': ['Agriculture'],
+  'arts building': ['Arts'],
+  'college of law': ['Law'],
+  'edwards school of business': ['Edwards School Of Business'],
+  'education building': ['Education'],
+  'engineering building': ['Engineering'],
+  'health sciences building': ['Health Sciences'],
+  'murray library': ['Murray'],
+  'physical activity complex': ['Physical Activity Complex (PAC)', 'PAC'],
+  'physics building': ['Physics'],
+  'thorvaldson building': ['Thorvaldson/Spinks Addition', 'Spinks Addition'],
+}
+
+function normalizeSearchText(value: string): string {
+  return value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+}
+
+export function matchesBuildingSearch(building: Building, query: string): boolean {
+  const normalizedQuery = normalizeSearchText(query)
+  if (!normalizedQuery) return false
+
+  const aliases = BUILDING_SEARCH_ALIASES[building.name.toLocaleLowerCase()] ?? []
+  return [building.name, building.code, ...aliases]
+    .filter((value): value is string => Boolean(value))
+    .some((value) => normalizeSearchText(value).includes(normalizedQuery))
+}
+
 export function matchesFilter(item: DashboardItem, filter: DashboardFilter): boolean {
   switch (filter) {
     case 'all':

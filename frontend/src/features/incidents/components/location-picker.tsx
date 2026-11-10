@@ -1,10 +1,12 @@
 // Owner: Mir Shabab Hasnat (S1). Map tile for choosing where an incident
 // happened: click to drop the pin, drag to adjust, or pick a building.
-import L, { type LatLngTuple } from 'leaflet'
-import { useEffect, useState } from 'react'
-import { Marker, useMap, useMapEvents } from 'react-leaflet'
+import L from 'leaflet'
+import { useEffect } from 'react'
+import { CircleMarker, GeoJSON, Marker, useMap, useMapEvents } from 'react-leaflet'
+import { BuildingLabel } from '@/components/building-label'
 import { CampusMap } from '@/components/map/campus-map'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { BUILDING_FOOTPRINT_STYLE, getBuildingFootprint } from '@/features/dashboard/building-footprints'
 import { cn } from '@/lib/utils'
 import type { Building } from '@/types/building'
 
@@ -25,13 +27,41 @@ function ClickToPlace({ onPlace }: { onPlace: (point: LatLng) => void }) {
   return null
 }
 
-/** Flies the map to `target` whenever it changes (a new object each time). */
-function FlyTo({ target }: { target: { center: LatLngTuple } | null }) {
+function SelectedBuilding({ building }: { building: Building }) {
   const map = useMap()
+  const geometry = getBuildingFootprint(building.code)
+
   useEffect(() => {
-    if (target) map.flyTo(target.center, Math.max(map.getZoom(), 17), { duration: 0.6 })
-  }, [map, target])
-  return null
+    if (geometry) {
+      const bounds = L.geoJSON(geometry).getBounds()
+      if (bounds.isValid()) {
+        map.flyToBounds(bounds, { padding: [36, 36], maxZoom: 19, duration: 0.7 })
+        return
+      }
+    }
+    map.flyTo([building.latitude, building.longitude], Math.max(map.getZoom(), 17), { duration: 0.6 })
+  }, [building, geometry, map])
+
+  if (geometry) {
+    return (
+      <GeoJSON
+        key={`report-building-footprint-${building.id}`}
+        data={geometry}
+        style={BUILDING_FOOTPRINT_STYLE}
+        bubblingMouseEvents={false}
+        interactive={false}
+      />
+    )
+  }
+
+  return (
+    <CircleMarker
+      center={[building.latitude, building.longitude]}
+      radius={9}
+      pathOptions={BUILDING_FOOTPRINT_STYLE}
+      interactive={false}
+    />
+  )
 }
 
 type LocationPickerProps = {
@@ -53,20 +83,19 @@ export function LocationPicker({
   invalid,
   id,
 }: LocationPickerProps) {
-  const [flyTarget, setFlyTarget] = useState<{ center: LatLngTuple } | null>(null)
+  const selectedBuilding = buildings.find((building) => building.id === buildingId) ?? null
 
   const handleBuilding = (nextId: number | null) => {
     onBuildingChange(nextId)
     const building = buildings.find((b) => b.id === nextId)
     if (!building) return
-    setFlyTarget({ center: [building.latitude, building.longitude] })
     // Picking a building before touching the map drops the pin on it.
     if (!value) onChange({ latitude: building.latitude, longitude: building.longitude })
   }
 
   const buildingItems = [
-    { label: 'No specific building', value: null },
-    ...buildings.map((b) => ({ label: b.name, value: b.id })),
+    { label: 'No specific building', value: null, code: null },
+    ...buildings.map((b) => ({ label: b.name, value: b.id, code: b.code })),
   ]
 
   return (
@@ -90,7 +119,11 @@ export function LocationPicker({
           <SelectContent>
             {buildingItems.map((item) => (
               <SelectItem key={item.value ?? 'none'} value={item.value}>
-                {item.label}
+                <BuildingLabel
+                  code={item.code}
+                  name={item.value === null ? null : item.label}
+                  fallback={item.label}
+                />
               </SelectItem>
             ))}
           </SelectContent>
@@ -98,7 +131,7 @@ export function LocationPicker({
       </div>
       <CampusMap className="h-72 min-h-72">
         <ClickToPlace onPlace={onChange} />
-        <FlyTo target={flyTarget} />
+        {selectedBuilding && <SelectedBuilding key={selectedBuilding.id} building={selectedBuilding} />}
         {value && (
           <Marker
             position={[value.latitude, value.longitude]}

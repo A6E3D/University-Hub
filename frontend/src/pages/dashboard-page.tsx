@@ -13,7 +13,7 @@ import { BuildingLabels } from '@/features/dashboard/building-labels'
 import { DashboardPins } from '@/features/dashboard/dashboard-pins'
 import { EventPanel } from '@/features/dashboard/event-panel'
 import { FollowUser, MyLocationMarker, RecenterButton } from '@/features/dashboard/my-location'
-import { matchesFilter, matchesSearch, type DashboardFilter } from '@/features/dashboard/items'
+import { matchesBuildingSearch, matchesFilter, matchesSearch, type DashboardFilter } from '@/features/dashboard/items'
 import { FilterChips, MapLegend } from '@/features/dashboard/map-overlays'
 import { IncidentNowButton } from '@/features/dashboard/incident-now'
 import { useSignals } from '@/features/dashboard/signals'
@@ -62,9 +62,10 @@ export function DashboardPage() {
 
   const [filter, setFilter] = useState<DashboardFilter>('all')
   const [query, setQuery] = useState('')
+  const [selectedBuildingId, setSelectedBuildingId] = useState<number | null>(null)
   // Follow the user by default - unless we were sent here to look at a
   // specific incident, which the map pans to instead.
-  const [following, setFollowing] = useState(() => !params.has('incident'))
+  const [following, setFollowing] = useState(() => !params.has('incident') && !params.has('event'))
   const [recenterKey, setRecenterKey] = useState(0)
   const recenter = () => {
     setFollowing(true)
@@ -72,7 +73,9 @@ export function DashboardPage() {
   }
   const [selectedKey, setSelectedKey] = useState<string | null>(() => {
     const id = params.get('incident')
-    return id ? `i${id}` : null
+    if (id && /^\d+$/.test(id)) return `i${id}`
+    const eventId = params.get('event')
+    return eventId && /^\d+$/.test(eventId) ? `e${eventId}` : null
   })
   // ?incident= is read once above; drop it so a reload doesn't reopen it.
   useEffect(() => {
@@ -95,6 +98,11 @@ export function DashboardPage() {
     () => items.filter((item) => matchesFilter(item, filter) && matchesSearch(item, query)),
     [items, filter, query],
   )
+  const matchingBuildings = useMemo(
+    () => buildings.filter((building) => matchesBuildingSearch(building, query)),
+    [buildings, query],
+  )
+
   const selected = items.find((item) => item.key === selectedKey) ?? null
 
   // Reports weigh by severity; each "Incident now" signal counts like a
@@ -110,11 +118,17 @@ export function DashboardPage() {
   )
 
   const select = (key: string) => {
+    setSelectedBuildingId(null)
     setSelectedKey(key)
     // The map pans to the pin, so stop following until Re-center.
     setFollowing(false)
   }
 
+  const selectBuilding = (buildingId: number) => {
+    setSelectedKey(null)
+    setSelectedBuildingId(buildingId)
+    setFollowing(false)
+  }
   let panel: React.ReactNode
   if (selected?.kind === 'event') {
     panel = <EventPanel key={selected.key} event={selected.event} onBack={() => setSelectedKey(null)} />
@@ -137,7 +151,15 @@ export function DashboardPage() {
           <Input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setSelectedBuildingId(null)
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || matchingBuildings.length === 0) return
+              e.preventDefault()
+              selectBuilding(matchingBuildings[0].id)
+            }}
             placeholder="Search events, clubs, buildings, issues…"
             aria-label="Search the map"
           />
@@ -145,11 +167,14 @@ export function DashboardPage() {
         <ActivityList
           all={items}
           visible={visible}
+          buildings={matchingBuildings}
           loading={loading}
           error={error}
           query={query}
           selectedKey={selectedKey}
+          selectedBuildingId={selectedBuildingId}
           onSelect={select}
+          onSelectBuilding={selectBuilding}
           onHover={setHoverKey}
           onRetry={reload}
         />
@@ -171,14 +196,23 @@ export function DashboardPage() {
       <div className="relative order-1 h-[60svh] min-w-0 flex-1 md:h-auto">
         <CampusMap className="absolute inset-0 h-full min-h-0">
           <MapHandle onReady={keepMap} />
-          <MapBackgroundClick onClick={() => setSelectedKey(null)} />
+          <MapBackgroundClick
+            onClick={() => {
+              setSelectedKey(null)
+              setSelectedBuildingId(null)
+            }}
+          />
           {heat && <HeatLayer points={heatPoints} />}
-          <BuildingLabels buildings={buildings} />
+          <BuildingLabels buildings={buildings} onSelectBuilding={selectBuilding} />
           <DashboardPins
             items={visible}
+            buildings={buildings}
             selectedKey={selectedKey}
+            highlightedKeys={query.trim() ? visible.map((item) => item.key) : []}
+            selectedBuildingId={selectedBuildingId}
             hoverKey={hoverKey}
             onSelect={select}
+            onSelectBuilding={selectBuilding}
           />
           <MyLocationMarker location={location} />
           <FollowUser

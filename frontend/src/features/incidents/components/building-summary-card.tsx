@@ -1,6 +1,7 @@
 // Owner: Mir Shabab Hasnat (S4). US-2.3A: total reports vs unique reporters
 // for one building, under the heat map's active filters.
 import { useEffect, useState } from 'react'
+import { BuildingLabel } from '@/components/building-label'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Building } from '@/types/building'
@@ -52,7 +53,9 @@ export function BuildingSummaryCard({ building, query, filtersActive, onBack }: 
       </div>
 
       <div className="flex flex-col gap-4 p-4">
-        <h2 className="text-display text-[34px] leading-[0.95]">{building.name}</h2>
+        <h2>
+          <BuildingLabel code={building.code} name={building.name} className="text-display text-[34px] leading-[0.95] [&_svg]:size-7" />
+        </h2>
 
         {current === null ? (
           <div className="flex flex-col gap-2">

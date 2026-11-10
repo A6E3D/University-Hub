@@ -4,6 +4,7 @@
 import { format } from 'date-fns'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { BuildingLabel } from '@/components/building-label'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -136,7 +137,6 @@ export function IncidentCard({ incidentId, onBack, onSeverityChange, onStatusCha
     )
   }
 
-  const where = [detail.building_name, detail.location_text].filter(Boolean).join(' · ') || 'On campus'
   const currentStep = RESOLUTION_STEPS.findIndex((step) => step.value === detail.resolution_status)
 
   return (
@@ -169,7 +169,9 @@ export function IncidentCard({ incidentId, onBack, onSeverityChange, onStatusCha
           </div>
           <div className="col-span-2">
             <dt className="text-eyebrow text-muted-foreground">Where</dt>
-            <dd className="font-bold">{where}</dd>
+            <dd className="font-bold">
+              <BuildingLabel name={detail.building_name} fallback={detail.location_text ?? 'On campus'} />
+            </dd>
           </div>
         </dl>
 

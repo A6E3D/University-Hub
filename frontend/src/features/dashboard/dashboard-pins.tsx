@@ -4,7 +4,9 @@
 // one grows a little.
 import L from 'leaflet'
 import { useEffect } from 'react'
-import { Marker, useMap } from 'react-leaflet'
+import { CircleMarker, GeoJSON, Marker, useMap } from 'react-leaflet'
+import type { Building } from '@/types/building'
+import { BUILDING_FOOTPRINT_STYLE, getBuildingFootprint } from './building-footprints'
 import type { DashboardItem } from './items'
 
 type Look = 'event' | 'live' | 'incident' | 'selected-event' | 'selected-incident'
@@ -51,34 +53,84 @@ function lookFor(item: DashboardItem, selected: boolean): Look {
 
 type DashboardPinsProps = {
   items: DashboardItem[]
+  buildings: Building[]
   selectedKey: string | null
+  highlightedKeys: string[]
+  selectedBuildingId: number | null
   hoverKey: string | null
   onSelect: (key: string) => void
+  onSelectBuilding: (id: number) => void
 }
 
-export function DashboardPins({ items, selectedKey, hoverKey, onSelect }: DashboardPinsProps) {
+export function DashboardPins({
+  items,
+  buildings,
+  selectedKey,
+  highlightedKeys,
+  selectedBuildingId,
+  hoverKey,
+  onSelect,
+  onSelectBuilding,
+}: DashboardPinsProps) {
   const map = useMap()
+  const highlighted = new Set(highlightedKeys)
+  const selectedBuilding = buildings.find((building) => building.id === selectedBuildingId)
+  const footprint = getBuildingFootprint(selectedBuilding?.code ?? null)
   const selected = items.find((item) => item.key === selectedKey)
   const selectedLatLng = selected?.latLng
 
-  // Bring the selected pin into view (also when it's picked from the list).
+  // Focus the selected item at street level, including when arriving from an event link.
   useEffect(() => {
-    if (selectedLatLng) map.panTo(selectedLatLng, { animate: true })
+    if (selectedLatLng) map.flyTo(selectedLatLng, Math.max(map.getZoom(), 18), { duration: 0.8 })
   }, [map, selectedLatLng])
 
-  return items.map((item) => {
+  useEffect(() => {
+    if (!selectedBuilding) return
+    if (footprint) {
+      const bounds = L.geoJSON(footprint).getBounds()
+      if (bounds.isValid()) {
+        map.flyToBounds(bounds, { padding: [72, 72], maxZoom: 19, duration: 0.7 })
+        return
+      }
+    }
+    map.flyTo([selectedBuilding.latitude, selectedBuilding.longitude], Math.max(map.getZoom(), 17), { duration: 0.6 })
+  }, [footprint, map, selectedBuilding])
+
+  return (
+    <>
+      {selectedBuilding && footprint && (
+        <GeoJSON
+          key={`building-footprint-${selectedBuilding.id}`}
+          data={footprint}
+          style={BUILDING_FOOTPRINT_STYLE}
+          bubblingMouseEvents={false}
+          eventHandlers={{ click: () => onSelectBuilding(selectedBuilding.id) }}
+        />
+      )}
+      {selectedBuilding && !footprint && (
+        <CircleMarker
+          center={[selectedBuilding.latitude, selectedBuilding.longitude]}
+          radius={9}
+          pathOptions={BUILDING_FOOTPRINT_STYLE}
+          interactive={false}
+        />
+      )}
+      {items.map((item) => {
     if (!item.latLng) return null
     const isSelected = item.key === selectedKey
+    const isHighlighted = isSelected || highlighted.has(item.key)
     const isHover = item.key === hoverKey
-    const size = isSelected ? 36 : isHover ? 32 : 26
+    const size = isSelected ? 36 : isHighlighted ? 34 : isHover ? 32 : 26
     return (
       <Marker
         key={item.key}
         position={item.latLng}
-        icon={pinIcon(lookFor(item, isSelected), size)}
-        zIndexOffset={isSelected ? 900 : isHover ? 800 : 0}
+        icon={pinIcon(lookFor(item, isHighlighted), size)}
+        zIndexOffset={isSelected ? 900 : isHighlighted ? 850 : isHover ? 800 : 0}
         eventHandlers={{ click: () => onSelect(item.key) }}
       />
     )
-  })
+      })}
+    </>
+  )
 }
