@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import './index.css'
 import { AdminRoute } from '@/components/admin-route'
 import { AppShell } from '@/components/app-shell'
@@ -15,14 +15,23 @@ import { EventsPage } from '@/features/events/pages/events-page'
 import { ManageEventsPage } from '@/features/events/pages/manage-events-page'
 import { MyEventsPage } from '@/features/events/pages/my-events-page'
 import { NewEventPage } from '@/features/events/pages/new-event-page'
+import { CampusMapPage } from '@/features/map/pages/campus-map-page'
 import { IncidentsPage } from '@/features/incidents/pages/incidents-page'
 import { MyReportsPage } from '@/features/incidents/pages/my-reports-page'
 import { ReportIncidentPage } from '@/features/incidents/pages/report-incident-page'
-import { CampusMapPage } from '@/features/map/pages/campus-map-page'
 import { DashboardPage } from '@/pages/dashboard-page'
 import { LandingPage } from '@/pages/landing-page'
 import { OnboardingPage } from '@/pages/onboarding-page'
 import { SignInPage } from '@/pages/sign-in-page'
+
+function MapRoute() {
+  const { search } = useLocation()
+  return new URLSearchParams(search).has('event') ? (
+    <Navigate to={`/dashboard${search}`} replace />
+  ) : (
+    <CampusMapPage />
+  )
+}
 
 function App() {
   return (
@@ -50,7 +59,7 @@ function App() {
             <Route path="/clubs/:id" element={<ClubPortfolioPage />} />
 
             {/* Campus map - Borhan; pin placement slot - Abeed */}
-            <Route path="/map" element={<CampusMapPage />} />
+            <Route path="/map" element={<MapRoute />} />
 
             {/* Incidents - Shabab */}
             <Route path="/incidents" element={<IncidentsPage />} />

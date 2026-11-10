@@ -1,8 +1,9 @@
 // Owner: Borhan Uddin (B2). US-1.1A event details (#14) - laid out like the
 // design's event detail panel (docs/team-plan.md §6.3), as a full page.
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { BuildingLabel } from '@/components/building-label'
 import { Page } from '@/components/page'
 import {
   AlertDialog,
@@ -17,7 +18,13 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { cancelEvent, getEvent, publishEvent } from '@/features/events/api'
+import {
+  cancelEvent,
+  getEvent,
+  isSignedUpForEvent,
+  publishEvent,
+  signUpForEvent,
+} from '@/features/events/api'
 import { EventPoster } from '@/features/events/components/event-poster'
 import { EventStatusBadge } from '@/features/events/components/event-status-badge'
 import {
@@ -28,6 +35,7 @@ import {
   isNotFound,
 } from '@/features/events/format'
 import type { EventDetail } from '@/features/events/types'
+import { useCurrentTime } from '@/features/events/use-current-time'
 import { useRequest } from '@/features/events/use-request'
 
 const NOT_FOUND = new Error('not found')
@@ -72,6 +80,52 @@ export function EventDetailPage() {
 }
 
 function EventDetailView({ event, onChange }: { event: EventDetail; onChange: (event: EventDetail) => void }) {
+  const [attendance, setAttendance] = useState<
+    | { eventId: number; status: 'loaded'; attending: boolean }
+    | { eventId: number; status: 'error' }
+    | null
+  >(null)
+  const [attendanceAttempt, setAttendanceAttempt] = useState(0)
+  const [signingUp, setSigningUp] = useState(false)
+  const now = useCurrentTime()
+
+  useEffect(() => {
+    let active = true
+    isSignedUpForEvent(event.id).then(
+      (attending) => {
+        if (active) setAttendance({ eventId: event.id, status: 'loaded', attending })
+      },
+      (error: unknown) => {
+        if (active) {
+          setAttendance({ eventId: event.id, status: 'error' })
+          toast.error(apiErrorMessage(error, "Couldn't check your RSVP status"))
+        }
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [event.id, attendanceAttempt])
+
+  const currentAttendance = attendance?.eventId === event.id ? attendance : null
+  const hasEnded = now >= Date.parse(event.end_time)
+  const canRsvp = event.status === 'published' && !hasEnded
+
+  const handleSignUp = async () => {
+    if (signingUp) return
+    setSigningUp(true)
+    try {
+      const updatedEvent = await signUpForEvent(event.id)
+      onChange({ ...event, attendee_count: updatedEvent.attendee_count })
+      setAttendance({ eventId: event.id, status: 'loaded', attending: true })
+      toast.success("You're going!")
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Couldn't RSVP for this event"))
+    } finally {
+      setSigningUp(false)
+    }
+  }
+
   // The map only shows published events, so drafts/cancelled ones get no map link.
   const onMap = event.status === 'published' && event.latitude !== null && event.longitude !== null
   const whatToBring = event.what_to_bring?.trim()
@@ -102,6 +156,16 @@ function EventDetailView({ event, onChange }: { event: EventDetail; onChange: (e
           </div>
 
           <div className="flex flex-col gap-5 p-5">
+            {event.status === 'cancelled' && (
+              <div
+                role="alert"
+                className="rounded-lg border-2 border-foreground bg-brand-red px-4 py-3 text-ink shadow-hard"
+              >
+                <p className="text-eyebrow">Event cancelled</p>
+                <p className="mt-1 text-sm">This event has been cancelled by its organizers.</p>
+              </div>
+            )}
+
             <div className="flex flex-wrap gap-1.5">
               <EventStatusBadge isHappeningNow={event.is_happening_now} status={event.status} />
               <Badge variant={event.is_free ? 'mint' : 'default'}>{formatCost(event.cost, event.is_free)}</Badge>
@@ -121,7 +185,13 @@ function EventDetailView({ event, onChange }: { event: EventDetail; onChange: (e
               {details.map((item) => (
                 <div key={item.label} className="min-w-0">
                   <dt className="text-eyebrow text-muted-foreground">{item.label}</dt>
-                  <dd className="font-semibold break-words">{item.value}</dd>
+                  <dd className="font-semibold break-words">
+                    {item.label === 'Where' ? (
+                      <BuildingLabel name={event.building_name} fallback={event.location_text} />
+                    ) : (
+                      item.value
+                    )}
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -151,8 +221,35 @@ function EventDetailView({ event, onChange }: { event: EventDetail; onChange: (e
             </div>
 
             <div className="flex flex-col gap-2">
+              {canRsvp && (
+                <Button
+                  className="w-full justify-between"
+                  disabled={
+                    signingUp ||
+                    currentAttendance === null ||
+                    currentAttendance.status === 'error' ||
+                    (currentAttendance.status === 'loaded' && currentAttendance.attending)
+                  }
+                  onClick={() => void handleSignUp()}
+                >
+                  {signingUp
+                    ? 'Saving RSVP…'
+                    : currentAttendance?.status === 'loaded' && currentAttendance.attending
+                      ? "You're going"
+                      : "I'm Going"}
+                  <span className="text-lg leading-none">✓</span>
+                </Button>
+              )}
+              {currentAttendance?.status === 'error' && (
+                <div role="alert" className="flex items-center justify-between gap-3 text-sm text-destructive">
+                  <span>Couldn’t check your RSVP status.</span>
+                  <Button variant="outline" size="sm" onClick={() => setAttendanceAttempt((n) => n + 1)}>
+                    Retry
+                  </Button>
+                </div>
+              )}
               {onMap && (
-                <Button className="w-full justify-between" render={<Link to={`/map?event=${event.id}`} />}>
+                <Button className="w-full justify-between" render={<Link to={`/dashboard?event=${event.id}`} />}>
                   View on map <span className="text-lg leading-none">↗</span>
                 </Button>
               )}
@@ -161,7 +258,7 @@ function EventDetailView({ event, onChange }: { event: EventDetail; onChange: (e
               </Button>
             </div>
 
-            {event.can_manage && <ManagerActions event={event} onChange={onChange} />}
+            {event.can_manage && <ManagerActions event={event} onChange={onChange} hasEnded={hasEnded} />}
           </div>
         </section>
       </div>
@@ -171,7 +268,15 @@ function EventDetailView({ event, onChange }: { event: EventDetail; onChange: (e
 
 /** Club admins only (can_manage). Edit opens the B4 form; Publish and
  * Cancel call the backend straight away. */
-function ManagerActions({ event, onChange }: { event: EventDetail; onChange: (event: EventDetail) => void }) {
+function ManagerActions({
+  event,
+  onChange,
+  hasEnded,
+}: {
+  event: EventDetail
+  onChange: (event: EventDetail) => void
+  hasEnded: boolean
+}) {
   const [busy, setBusy] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
 
@@ -192,9 +297,13 @@ function ManagerActions({ event, onChange }: { event: EventDetail; onChange: (ev
     <div className="flex flex-col gap-2 rounded-lg border-2 border-foreground bg-brand-yellow/30 p-3">
       <p className="text-eyebrow">You manage this event</p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" render={<Link to={`/events/${event.id}/edit`} />}>
-          Edit
-        </Button>
+        {!hasEnded ? (
+          <Button variant="outline" size="sm" render={<Link to={`/events/${event.id}/edit`} />}>
+            Edit
+          </Button>
+        ) : (
+          <span className="self-center text-xs text-muted-foreground">Ended events can’t be edited.</span>
+        )}
         {/* The backend refuses to publish an event that has already ended (409). */}
         {event.status !== 'published' && (
           <Button
