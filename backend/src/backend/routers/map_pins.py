@@ -70,6 +70,15 @@ async def set_event_location(
     if event is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
     await ensure_can_manage_club(db, profile, event.club_id)
+    # Mirror the placeable list above: a cancelled or ended event isn't shown on
+    # the map, so moving its pin is a wrong-state action (409, checklist A5/D3),
+    # not a silent no-op. Checked after the permission check so a non-manager
+    # still gets 403 and learns nothing about the event's state.
+    ends = event.end_time
+    if ends.tzinfo is None:  # SQLite (tests) drops the zone; Postgres keeps it. Stored as UTC.
+        ends = ends.replace(tzinfo=timezone.utc)
+    if event.status == "cancelled" or ends <= datetime.now(timezone.utc):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This event is cancelled or has ended")
 
     if not _inside_campus(body.latitude, body.longitude):
         raise HTTPException(422, "That location is outside campus")
