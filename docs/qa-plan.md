@@ -300,23 +300,27 @@ Test files: `test_club_portfolio_api.py`, `test_event_signups_api.py`.
 
 | ID | Story | Unit / endpoint | Test data | Expected result | Result |
 |---|---|---|---|---|---|
-| IT-H1 | US-3.6 | `GET /clubs/{id}` | approved club with 3 executives | portfolio lists the 3 executives | |
-| IT-H2 | US-3.6 | `GET /clubs/{id}` as a normal user | pending club | 404 | |
-| IT-H3 | US-3.6 | `GET /clubs/{id}` as the requester / as an admin | own pending club | 200 / 200 | |
-| IT-H4 | US-3.6 | `member_count` | 3 executives + 4 members | 7 (executives included) | |
-| IT-H5 | US-3.6 | `upcoming_events` / `past_events` | 2 future, 5 past published, 1 draft | 2 upcoming; 5 past, newest first; the draft never shown | |
-| IT-H6 | US-3.6 | `GET /clubs/9999` | id doesn't exist | 404 | |
-| IT-H7 | Join | `POST /clubs/{id}/join` | approved club / pending club / already a member | 200 / 404 / 409 "Already a member" | |
-| IT-H8 | Leave | `DELETE /clubs/{id}/join` | a member / an executive / not a member | 200 / 400 "Executives cannot leave…" / 409 "Not a member" | |
-| IT-H9 | Members | `DELETE /clubs/{id}/members/{user}` | as admin on a member / on an executive / as a normal user | 200 / 400 / 403 | |
-| IT-H10 | US-1.3A | `POST /events/{id}/signup` | published future event | 200, `attendee_count` + 1; `GET …/signup` returns `true` | |
-| IT-H11 | US-1.3A | `POST /events/{id}/signup` twice | same user | counted once | |
-| IT-H12 | US-1.3A | `POST /events/{id}/signup` | draft / cancelled / ended event | 404 / 409 / 409 | |
-| IT-H13 | US-1.3A | `GET /events/mine` | signed up for an upcoming, an ended and a cancelled event | all 3 returned, newest first | |
-| IT-H14 | Lifecycle | `PUT /events/{id}` | an event that has already ended | 409 "…can no longer be edited" | |
-| IT-H15 | Lifecycle | `GET /events/{id}` | cancelled event, as a user who signed up / who didn't / as its executive | 200 / 404 / 200 | |
+| IT-H1 | US-3.6 | `GET /clubs/{id}` | approved club with 3 executives | portfolio lists the 3 executives | Pass |
+| IT-H2 | US-3.6 | `GET /clubs/{id}` as a normal user | pending club | 404 | Pass |
+| IT-H3 | US-3.6 | `GET /clubs/{id}` as the requester / as an admin | own pending club | 200 / 200 | Pass |
+| IT-H4 | US-3.6 | `member_count` | 3 executives + 4 members | 7 (executives included) | Pass |
+| IT-H5 | US-3.6 | `upcoming_events` / `past_events` | 2 future, 5 past published, 1 draft | 2 upcoming; 5 past, newest first; the draft never shown | Pass |
+| IT-H6 | US-3.6 | `GET /clubs/9999` | id doesn't exist | 404 | Pass |
+| IT-H7 | Join | `POST /clubs/{id}/join` | approved club / pending club / already a member | 200 / 404 / 409 "Already a member" | Pass |
+| IT-H8 | Leave | `DELETE /clubs/{id}/join` | a member / an executive / not a member | 200 / 400 "Executives cannot leave…" / 409 "Not a member" | Pass |
+| IT-H9 | Members | `DELETE /clubs/{id}/members/{user}` | as admin on a member / on an executive / as a normal user | 200 / 400 / 403 | Pass |
+| IT-H10 | US-1.3A | `POST /events/{id}/signup` | published future event | 200, `attendee_count` + 1; `GET …/signup` returns `true` | Pass |
+| IT-H11 | US-1.3A | `POST /events/{id}/signup` twice | same user | counted once | Pass |
+| IT-H12 | US-1.3A | `POST /events/{id}/signup` | draft / cancelled / ended event | 404 / 409 / 409 | Pass |
+| IT-H13 | US-1.3A | `GET /events/mine` | signed up for an upcoming, an ended and a cancelled event | all 3 returned, newest first | Pass |
+| IT-H14 | Lifecycle | `PUT /events/{id}` | an event that has already ended | 409 "…can no longer be edited" | Pass |
+| IT-H15 | Lifecycle | `GET /events/{id}` | cancelled event, as a user who signed up / who didn't / as its executive | 200 / 404 / 200 | Pass |
 
-**Proof of success:** *(Harris: screenshot of `pytest -v` for both files)*
+**Proof of success:** [pytest screenshot](qa/harris-pytest-proof.png), [JUnit XML](qa/harris-results.xml), and [runtime validation report](qa/harris-runtime-validation-report.md). Focused command: `poetry run pytest -v tests/test_club_portfolio_api.py tests/test_event_signups_api.py` — **15 passed in 6.70 s**. Full backend regression: **32 passed in 9.97 s**.
+
+**Peer inspection completed:** Harris reviewed Borhan's `services/events.py`, `routers/map.py`, `api_types/map.py`, and `seed/buildings.py`. No new defect was found. Findings and scope are recorded in [Harris's runtime validation report](qa/harris-runtime-validation-report.md).
+
+**Manual evidence:** [AT-3.6 completed portfolio](qa/harris-at-3.6-pass.png), [AT-3.6 empty state](qa/harris-at-3.6-empty-state.png), [AT-1.3A RSVP](qa/harris-at-1.3a-rsvp.png), [AT-1.3A My Events](qa/harris-at-1.3a-my-events.png), [AT-H1 cancelled](qa/harris-at-h1-cancelled-event.png), [AT-H1 in My Events](qa/harris-at-h1-cancelled-in-my-events.png), [AT-H1 ended](qa/harris-at-h1-ended-event.png), [AT-H2 PAC outline](qa/harris-at-h2-building-search.png), [NF-1 portfolio](qa/harris-nf-1-mobile-portfolio.png), and [NF-1 My Events](qa/harris-nf-1-mobile-my-events.png).
 
 **Defects found and resolved:**
 
@@ -327,6 +331,7 @@ Test files: `test_club_portfolio_api.py`, `test_event_signups_api.py`.
 | 3 | Cancelled events became visible to every user | Code review | medium | Fixed: visible only to managers and people who signed up (e80f77b) |
 | 4 | A second copy of the building icon table, hard-coded hex colours, and clicks within 45 m of a building hijacked empty-map clicks | Code review | low | Fixed: shared `lib/building-icons.ts`, design tokens, select by label only |
 | 5 | The edit form allowed an end time before the start time (only the backend rejected it) | Code review | low | Fixed: checked in the form (e80f77b) |
+| 6 | The live portfolio seed scenario had 1 executive and 3 past events, but AT-3.6 expects 3 executives and 5 past events | Manual acceptance test | medium | Fixed: `backend/seed/portfolio.py` now creates three real-user executives, five published past events, and an empty-state club; AT-3.6 re-tested and passed |
 | | *(add any found by your new tests)* | | | |
 
 ---
@@ -355,12 +360,12 @@ Run on the merged `main` with seed data, in Chrome. Record **Pass / Fail** and, 
 | AT-A2 | Abeed | Admin → Users: search for a user | Read-only directory with roles | |
 | AT-A3 | Abeed | Events → Manage: create a draft, edit it, publish it, cancel it | Each step shows the right status; cancelled event disappears from `/events` | |
 | AT-A4 | Abeed | On `/map`, **Place a pin** for an event; then **Move pin**; refresh | The pin stays where it was saved | |
-| AT-3.6 | Harris | Open the seeded portfolio club / the new club with no events | 3 executives, member count, 5 past events / empty states | |
-| AT-1.3A | Harris | Open a published event → **I'm Going** → My Events | Button changes to "You're going", count + 1, event listed under Upcoming | |
-| AT-H1 | Harris | Cancel an event you RSVP'd to; let one end | Cancelled notice on the event page; ended event moves to Past and can't be edited | |
-| AT-H2 | Harris | Dashboard: search "PAC", press Enter; click a building label | The building outline is highlighted and the map flies to it | |
-| NF-1 | Everyone | Each of your pages at 375 px wide (DevTools device mode) | No horizontal scroll; loading, empty and error states shown | |
-| NF-2 | Everyone | Network tab with seed data | Each list loads in under 2 s | |
+| AT-3.6 | Harris | Open the seeded portfolio club / the new club with no events | 3 executives, member count, 5 past events / empty states | **Pass** — `/clubs/14` has 3 executives and 5 past events; `/clubs/15` renders empty executive, member, upcoming and past-event states |
+| AT-1.3A | Harris | Open a published event → **I'm Going** → My Events | Button changes to "You're going", count + 1, event listed under Upcoming | **Pass** — count changed 0→1; "You're going"; event appeared in My Events |
+| AT-H1 | Harris | Cancel an event you RSVP'd to; let one end | Cancelled notice on the event page; ended event moves to Past and can't be edited | **Pass** — cancelled notice and Cancelled section shown; ended event shown in Past with "Ended events can't be edited" |
+| AT-H2 | Harris | Dashboard: search "PAC", press Enter; click a building label | The building outline is highlighted and the map flies to it | **Pass** — PAC result selected, map flew to PAC, and outline highlighted |
+| NF-1 | Everyone | Each of your pages at 375 px wide (DevTools device mode) | No horizontal scroll; loading, empty and error states shown | **Harris: Pass** — portfolio and My Events had no horizontal overflow; loading, populated and empty states were exercised |
+| NF-2 | Everyone | Network tab with seed data | Each list loads in under 2 s | **Harris: Pass** — `/events/mine` measured 870 ms and 1,801 ms |
 
 ---
 
@@ -371,6 +376,8 @@ Run on the merged `main` with seed data, in Chrome. Record **Pass / Fail** and, 
 3. `npm run build && npm run lint` in `frontend/` → no errors.
 4. Walk through the team plan §9 end-to-end script: sign-up and roles → club request and approval → event created and published → events list and filter → portfolio → RSVP → map pin and Move pin → incident report → approval, heat map, vote, building summary.
 5. Record pass/fail for every row in section 6, and open a bug (section 3.6) for each failure.
+
+**Harris QA execution record (2026-11-17):** focused tests 15/15 pass; full backend 32/32 pass; frontend build pass; frontend lint pass; AT-3.6, AT-1.3A, AT-H1, AT-H2, NF-1 and NF-2 pass. AT-3.6 was re-tested after implementing its deterministic portfolio seed. Temporary QA memberships, RSVPs and the cancelled event status were restored after testing.
 
 ---
 
