@@ -1,4 +1,4 @@
-﻿-- Owner: Borhan Uddin. Corrected building coordinates (OpenStreetMap, see seed/buildings.py).
+-- Owner: Borhan Uddin. Corrected building coordinates (OpenStreetMap, see seed/buildings.py).
 -- Run once by hand (Supabase Dashboard -> SQL Editor) on your own database. Safe to re-run.
 -- Updates the buildings table and moves events still on their building's OLD seeded spot.
 -- Hand-placed pins are not touched.
