@@ -246,3 +246,84 @@ async def test_executive_manages_club_once_it_is_approved(env):
     assert (await c.get("/map/events/placeable")).status_code == 200
     assert (await c.get("/users/me")).json()["manages_clubs"] is True
     assert (await c.patch("/map/events/1/location", json={"latitude": 52.13, "longitude": -106.63})).status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# Deliverable 3 cases (docs/qa-plan.md §5.3). Named by case ID so the pytest
+# output maps 1:1 onto the evidence table. IT-A1-A5, IT-A7, IT-A9 and IT-A10
+# are the tests above; these add the remaining endpoint cases. The unit tests
+# (UT-A1-A3) are in test_clubs_models.py.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("who", ["student", "clubby"])
+async def test_it_a6_admin_club_queue_is_admin_only(env, who):
+    # A club executive is still not a general admin, so both get 403.
+    env["as"](env["users"][who])
+    for status_filter in ("", "?status=pending"):
+        assert (await env["client"].get(f"/admin/clubs{status_filter}")).status_code == 403
+
+
+async def test_it_a11_executive_pin_is_saved_where_placed(env):
+    c, u = env["client"], env["users"]
+    env["as"](u["clubby"])
+    r = await c.patch("/map/events/1/location", json={"latitude": 52.1310, "longitude": -106.6400})
+    assert r.status_code == 200, r.text
+    # Read it back through a different endpoint: proves it was committed, not
+    # just echoed from the request body.
+    saved = next(e for e in (await c.get("/map/events/placeable")).json() if e["id"] == 1)
+    assert saved["latitude"] == pytest.approx(52.1310)
+    assert saved["longitude"] == pytest.approx(-106.6400)
+
+
+async def test_it_a12_pin_off_campus_or_unknown_building_rejected(env):
+    c, u = env["client"], env["users"]
+    env["as"](u["clubby"])
+    # Boundary: the campus box is centre ± 0.02°. 0.019° inside passes, 0.021° fails.
+    inside = await c.patch("/map/events/1/location", json={"latitude": 52.1324 + 0.019, "longitude": -106.634})
+    assert inside.status_code == 200
+    outside = await c.patch("/map/events/1/location", json={"latitude": 52.1324 + 0.021, "longitude": -106.634})
+    assert outside.status_code == 422
+    unknown = await c.patch("/map/events/1/location",
+                            json={"latitude": 52.13, "longitude": -106.63, "building_id": 999})
+    assert unknown.status_code == 422
+    # A rejected request must not have moved the pin.
+    saved = next(e for e in (await c.get("/map/events/placeable")).json() if e["id"] == 1)
+    assert saved["latitude"] == pytest.approx(52.1324 + 0.019)
+
+
+async def test_it_a13_placeable_list_is_executives_only(env):
+    r = await env["client"].get("/map/events/placeable")  # Sam: a normal user
+    assert r.status_code == 403
+    assert r.json()["detail"] == "Club executives only"
+
+
+async def test_it_a14_pin_of_cancelled_or_ended_event_cannot_move(env):
+    """Defect found in review (L2): the placeable list hides cancelled and ended
+    events, but PATCH still moved their pins. Both must now give 409."""
+    c, u = env["client"], env["users"]
+    env["as"](u["clubby"])
+    now = datetime.now(timezone.utc)
+    maker_db = app.dependency_overrides[get_db]
+    async for s in maker_db():
+        s.add(Event(id=3, club_id=100, organizer_id=u["clubby"].id, title="Cancelled", description="d",
+                    start_time=now + timedelta(days=1), end_time=now + timedelta(days=1, hours=1),
+                    location_text="TBD", status="cancelled", cost=0, free_food=False))
+        s.add(Event(id=4, club_id=100, organizer_id=u["clubby"].id, title="Ended", description="d",
+                    start_time=now - timedelta(hours=3), end_time=now - timedelta(hours=1),
+                    location_text="TBD", status="published", cost=0, free_food=False))
+        await s.commit()
+    point = {"latitude": 52.13, "longitude": -106.63}
+    assert (await c.patch("/map/events/3/location", json=point)).status_code == 409
+    assert (await c.patch("/map/events/4/location", json=point)).status_code == 409
+    assert (await c.patch("/map/events/1/location", json=point)).status_code == 200  # live one still works
+
+
+async def test_it_a8_directory_hides_pending_clubs_and_combines_filters(env):
+    # test_directory_filters only seeds approved clubs, so it can't show that a
+    # pending request is hidden. Same category + matching name isolates status.
+    c = env["client"]
+    pending = (await c.post("/clubs", json=body(name="Chess Openings", category="Social"))).json()
+    assert pending["status"] == "pending"
+    names = [x["name"] for x in (await c.get("/clubs?category=Social&q=chess")).json()]
+    assert names == ["Chess Club"]  # approved match only; the pending one is hidden
+    assert (await c.get("/clubs?category=Arts&q=chess")).json() == []  # both filters must match (AND)
