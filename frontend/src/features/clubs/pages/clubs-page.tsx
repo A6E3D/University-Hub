@@ -1,20 +1,32 @@
-// Owner: Muhammad Abeed Hassan (A2).
+// Owner: Muhammad Abeed Hassan (A2). Clubs directory.
+//
+// Redesign (2026-11-25, decisions in docs/club-page-decisions.md "Clubs
+// directory"): All / Following tabs, cards with the uploaded cover and logo,
+// followers instead of members, Follow on the card, more sort options, 4 cards
+// per row on wide screens.
 
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Page } from '@/components/page'
-import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CLUB_CATEGORIES, errorMessage, listClubs } from '@/features/clubs/api'
-import { CATEGORY_BANNER, initials } from '@/features/clubs/category'
+import { ClubCard } from '@/features/clubs/club-card'
 import type { ClubCategory, ClubSummary } from '@/features/clubs/types'
 
-type SortKey = 'name' | 'members'
-const SORT_ITEMS: Record<SortKey, string> = { name: 'A–Z', members: 'Most members' }
+type SortKey = 'name' | 'name-desc' | 'followers' | 'newest'
+// Abeed: "a filter button that allows A–Z, followers etc."
+const SORT_ITEMS: Record<SortKey, string> = {
+  name: 'A–Z',
+  'name-desc': 'Z–A',
+  followers: 'Most followers',
+  newest: 'Newest',
+}
+
+type Tab = 'all' | 'following'
 
 export function ClubsPage() {
   const [search, setSearch] = useState('')
@@ -24,6 +36,7 @@ export function ClubsPage() {
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [sort, setSort] = useState<SortKey>('name')
+  const [tab, setTab] = useState<Tab>('all')
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(search.trim()), 250)
@@ -52,22 +65,35 @@ export function ClubsPage() {
 
   const filtered = debounced !== '' || category !== null
 
+  // Decision: the Following tab filters the list we already have (every card
+  // carries is_following) instead of calling GET /clubs?following=true. Tab
+  // switches are instant, the search and category filters apply to both tabs,
+  // and a club you just followed shows up there without a reload.
+  const inTab = useMemo(() => (clubs ?? []).filter((c) => tab === 'all' || c.is_following), [clubs, tab])
+  const followingCount = useMemo(() => (clubs ?? []).filter((c) => c.is_following).length, [clubs])
+
   const counts = useMemo(() => {
     const byCategory = new Map<ClubCategory, number>()
-    for (const club of clubs ?? []) byCategory.set(club.category, (byCategory.get(club.category) ?? 0) + 1)
+    for (const club of inTab) byCategory.set(club.category, (byCategory.get(club.category) ?? 0) + 1)
     return byCategory
-  }, [clubs])
+  }, [inTab])
 
-  // What the grid shows: category filter, then sort. Ties in member count fall
-  // back to the name so the order is stable.
+  // What the grid shows: category filter, then sort. Ties fall back to the
+  // name so the order is stable.
   const visible = useMemo(() => {
-    const rows = (clubs ?? []).filter((c) => category === null || c.category === category)
-    return rows.sort((a, b) =>
-      sort === 'members' && b.member_count !== a.member_count
-        ? b.member_count - a.member_count
-        : a.name.localeCompare(b.name),
-    )
-  }, [clubs, category, sort])
+    const rows = inTab.filter((c) => category === null || c.category === category)
+    const byName = (a: ClubSummary, b: ClubSummary) => a.name.localeCompare(b.name)
+    return rows.sort((a, b) => {
+      if (sort === 'name-desc') return byName(b, a)
+      if (sort === 'followers' && b.follower_count !== a.follower_count) return b.follower_count - a.follower_count
+      if (sort === 'newest' && a.created_at !== b.created_at) return (b.created_at ?? '').localeCompare(a.created_at ?? '')
+      return byName(a, b)
+    })
+  }, [inTab, category, sort])
+
+  /** Follow / unfollow from a card: take the server's state for that club. */
+  const updateFollow = (clubId: number, result: { is_following: boolean; follower_count: number }) =>
+    setClubs((list) => list?.map((c) => (c.id === clubId ? { ...c, ...result } : c)) ?? list)
 
   return (
     <Page
@@ -84,6 +110,35 @@ export function ClubsPage() {
         </>
       }
     >
+      {/* All / Following tabs. Underline style (not pills) so they don't look
+          like the category filters below them. */}
+      <div role="tablist" aria-label="Which clubs" className="flex gap-6 border-b-2 border-foreground">
+        {(
+          [
+            ['all', 'All', clubs?.length ?? 0],
+            ['following', 'Following', followingCount],
+          ] as const
+        ).map(([value, label, count]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={tab === value}
+            onClick={() => {
+              setTab(value)
+              // A category picked on the other tab may have no clubs here.
+              setCategory(null)
+            }}
+            className={`-mb-0.5 flex items-center gap-2 border-b-4 px-1 pb-2 text-lg font-semibold transition-colors ${
+              tab === value ? 'border-brand-yellow text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            {label}
+            <span className="rounded-full border-2 border-foreground px-2 font-mono text-xs">{count}</span>
+          </button>
+        ))}
+      </div>
+
       <div className="flex flex-col gap-3">
         <Input
           type="search"
@@ -105,7 +160,7 @@ export function ClubsPage() {
           className="flex-wrap"
         >
           <ToggleGroupItem value="all" variant="outline" size="sm">
-            All <span className="font-mono text-xs opacity-70">{clubs?.length ?? 0}</span>
+            All <span className="font-mono text-xs opacity-70">{inTab.length}</span>
           </ToggleGroupItem>
           {CLUB_CATEGORIES.map((c) => (
             // A category with no clubs (for this search) can't be picked.
@@ -162,10 +217,16 @@ export function ClubsPage() {
           </Button>
         </div>
       ) : clubs === null ? (
-        <div className="flex flex-col gap-2" aria-busy="true">
-          {Array.from({ length: 5 }, (_, i) => (
-            <Skeleton key={i} className="h-14 w-full" />
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy="true">
+          {Array.from({ length: 8 }, (_, i) => (
+            <Skeleton key={i} className="h-80 rounded-xl" />
           ))}
+        </div>
+      ) : tab === 'following' && followingCount === 0 ? (
+        <div className="flex flex-col items-start gap-3 rounded-xl border-2 border-dashed border-foreground p-8">
+          <div className="text-display text-3xl">You're not following any clubs yet</div>
+          <p className="text-muted-foreground">Follow a club to see it here and keep up with its events and photos.</p>
+          <Button onClick={() => setTab('all')}>Browse all clubs</Button>
         </div>
       ) : visible.length === 0 ? (
         <div className="flex flex-col items-start gap-3 rounded-xl border-2 border-dashed border-foreground p-8">
@@ -180,38 +241,11 @@ export function ClubsPage() {
           )}
         </div>
       ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5">
+        // 4 per row on wide screens, 3 on laptops, 2 on tablets, 1 on phones
+        // (Abeed). Larger cards than before so the cover image reads clearly.
+        <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {visible.map((club) => (
-            <li key={club.id}>
-              <Link
-                to={`/clubs/${club.id}`}
-                className="group flex h-full flex-col overflow-hidden rounded-xl border-2 border-foreground bg-card shadow-hard transition-transform hover:-translate-y-0.5 focus-visible:ring-3 focus-visible:ring-ring"
-              >
-                {/* Shorter banner (was h-28) with the info that used to sit in the
-                    footer: category + member count share the right side. */}
-                <div
-                  className={`flex h-20 items-center justify-between gap-3 border-b-2 border-foreground px-4 text-ink ${CATEGORY_BANNER[club.category]}`}
-                >
-                  <span aria-hidden="true" className="text-display text-4xl leading-none">
-                    {initials(club.name)}
-                  </span>
-                  <div className="flex flex-col items-end gap-1">
-                    <Badge variant="default">{club.category}</Badge>
-                    <span className="font-mono text-xs uppercase">
-                      {club.member_count} {club.member_count === 1 ? 'member' : 'members'}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex flex-1 flex-col gap-2 p-4">
-                  {/* Underline only on hover: an always-underlined title on
-                      every card was visual noise. The whole card is the link. */}
-                  <h2 className="text-lg font-semibold group-hover:text-brand-magenta group-hover:underline group-focus-visible:underline">
-                    {club.name}
-                  </h2>
-                  <p className="line-clamp-3 text-sm text-muted-foreground">{club.description}</p>
-                </div>
-              </Link>
-            </li>
+            <ClubCard key={club.id} club={club} onFollowChange={(result) => updateFollow(club.id, result)} />
           ))}
         </ul>
       )}

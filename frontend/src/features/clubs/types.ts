@@ -27,8 +27,21 @@ export type ClubSummary = {
   name: string
   category: ClubCategory
   description: string
+  /** Old meaning (followers + executives). The cards show follower_count. */
   member_count: number
   executive_count: number
+  // Directory redesign (additive on the backend):
+  logo_url: string | null
+  cover_url: string | null
+  /** "#rrggbb" picked by the executives; used when there's no cover image. */
+  cover_color: string | null
+  /** Followers only, executives not counted (same number as the club page). */
+  follower_count: number
+  /** The signed-in user follows this club (drives the Following tab and tag). */
+  is_following: boolean
+  /** The signed-in user is an executive of it: no Follow button for them. */
+  is_executive: boolean
+  created_at: string | null
 }
 
 /** GET /clubs/requests/mine, GET /admin/clubs */

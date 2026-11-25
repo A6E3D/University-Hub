@@ -35,9 +35,28 @@ async def request_club(
 async def list_clubs(
     q: str | None = Query(default=None, max_length=100),
     category: ClubCategory | None = None,
+    following: bool = False,
+    profile: User = Depends(get_current_profile),
     db: AsyncSession = Depends(get_db),
 ) -> list[ClubSummaryOut]:
-    return await club_service.list_approved_clubs(db, q, category)
+    return await club_service.list_approved_clubs(
+        db, q, category, viewer=profile, following_only=following
+    )
+
+
+# Declared here (this router is registered before club_portfolio) so the
+# literal path wins over GET /clubs/{club_id}, which would otherwise try to
+# parse "following" as an int and return 422.
+@router.get("/following", response_model=list[ClubSummaryOut])
+async def list_followed_clubs(
+    profile: User = Depends(get_current_profile),
+    db: AsyncSession = Depends(get_db),
+) -> list[ClubSummaryOut]:
+    """Clubs the caller follows: the directory's Following tab, and later
+    the profile page."""
+    return await club_service.list_approved_clubs(
+        db, None, None, viewer=profile, following_only=True
+    )
 
 
 @router.get("/requests/mine", response_model=list[ClubRequestOut])
