@@ -52,6 +52,8 @@ const LEGEND = [
   { label: 'Live now', className: 'rounded-full bg-brand-mint' },
   { label: 'Upcoming', className: 'rounded-full bg-brand-pink' },
   { label: 'Incident', className: 'rounded-[3px] bg-brand-orange' },
+  // Not a pin: "Activity now" signals, on the mint heat layer and label counts.
+  { label: 'Activity', className: 'rounded-full border-dashed bg-brand-mint/60' },
   { label: 'Selected', className: 'rounded-[3px] bg-brand-yellow' },
 ]
 

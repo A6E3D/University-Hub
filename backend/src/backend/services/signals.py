@@ -33,6 +33,7 @@ def _to_out(signal: InstantSignal) -> SignalOut:
         kind=signal.kind,
         latitude=signal.latitude,
         longitude=signal.longitude,
+        building_id=signal.building_id,
         created_at=signal.created_at,
     )
 

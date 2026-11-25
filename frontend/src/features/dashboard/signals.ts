@@ -6,7 +6,15 @@ import httpClient from '@/http-client'
 
 export type SignalKind = 'incident' | 'activity'
 
-export type Signal = { id: number; kind: SignalKind; latitude: number; longitude: number; created_at: string }
+export type Signal = {
+  id: number
+  kind: SignalKind
+  latitude: number
+  longitude: number
+  /** Nearest building, for the per-area counts. */
+  building_id: number | null
+  created_at: string
+}
 
 /** How long a signal stays on the heat map (backend: services/signals.py). */
 export const SIGNAL_TTL_HOURS = 12

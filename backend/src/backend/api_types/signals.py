@@ -19,6 +19,8 @@ class SignalOut(BaseModel):
     kind: SignalKind
     latitude: float
     longitude: float
+    # Nearest building, for the per-area counts on the dashboard map.
+    building_id: int | None = None
     created_at: datetime
 
 

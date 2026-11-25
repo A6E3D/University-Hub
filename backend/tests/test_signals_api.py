@@ -62,9 +62,10 @@ async def env():
                 description="Broken door handle", occurred_at=now, latitude=RIEL[0], longitude=RIEL[1],
                 moderation_status=moderation,
             ))
-        # Kai sent an incident signal 13 h ago: too old for the heat map.
-        s.add(InstantSignal(kind="incident", user_id=kai.id, latitude=RIEL[0], longitude=RIEL[1],
-                            created_at=now - timedelta(hours=13)))
+        # Kai sent an incident and an activity signal 13 h ago: too old for the heat map.
+        for kind in ("incident", "activity"):
+            s.add(InstantSignal(kind=kind, user_id=kai.id, latitude=RIEL[0], longitude=RIEL[1],
+                                created_at=now - timedelta(hours=13)))
         await s.commit()
 
     current = {"user": sam}
@@ -80,7 +81,7 @@ async def env():
     app.dependency_overrides[get_current_user] = override_user
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         yield {"client": client, "as": lambda u: current.__setitem__("user", u),
-               "users": dict(admin=admin, sam=sam, kai=kai)}
+               "users": dict(admin=admin, sam=sam, kai=kai), "maker": maker}
     app.dependency_overrides.clear()
     await engine.dispose()
 
@@ -119,6 +120,43 @@ async def test_cooldown_per_kind(env):
     env["as"](env["users"]["sam"])
     cooldowns = (await c.get("/signals/cooldowns")).json()
     assert cooldowns["incident"] > 0 and cooldowns["activity"] > 0
+
+
+async def test_activity_signal_is_created_with_its_kind_and_nearest_building(env):
+    c = env["client"]
+    r = await c.post("/signals", json=at("activity"))
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["kind"] == "activity"
+    assert body["building_id"] == 1  # Place Riel, for the per-area counts
+
+    [shown] = (await c.get("/signals?kind=activity")).json()
+    assert shown["id"] == body["id"] and shown["building_id"] == 1
+
+
+async def test_kind_filter_works_both_ways(env):
+    c = env["client"]
+    assert (await c.post("/signals", json=at("activity"))).status_code == 201
+    assert (await c.post("/signals", json=at("incident"))).status_code == 201
+
+    assert [s["kind"] for s in (await c.get("/signals?kind=activity")).json()] == ["activity"]
+    assert [s["kind"] for s in (await c.get("/signals?kind=incident")).json()] == ["incident"]
+    assert sorted(s["kind"] for s in (await c.get("/signals")).json()) == ["activity", "incident"]
+    assert (await c.get("/signals?kind=party")).status_code == 422
+
+
+async def test_activity_signal_expires_after_12_hours(env):
+    c, kai = env["client"], env["users"]["kai"]
+    # Kai's 13 h old activity signal is gone and no longer holds a cooldown.
+    assert (await c.get("/signals?kind=activity")).json() == []
+    env["as"](kai)
+    assert (await c.get("/signals/cooldowns")).json() == {"incident": 0, "activity": 0}
+
+    async with env["maker"]() as s:
+        s.add(InstantSignal(kind="activity", user_id=kai.id, latitude=RIEL[0], longitude=RIEL[1],
+                            created_at=datetime.now(UTC) - timedelta(hours=11)))
+        await s.commit()
+    assert len((await c.get("/signals?kind=activity")).json()) == 1  # 11 h old: still shown
 
 
 async def test_signal_must_be_on_campus(env):
