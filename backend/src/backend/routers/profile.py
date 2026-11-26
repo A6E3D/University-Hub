@@ -36,6 +36,7 @@ from backend.models import Club, ClubMember, Event, EventSignup, User
 from backend.models.club import ClubMedia, ClubMediaLike, ClubMediaSave
 from backend.routers.club_portfolio import _media_out
 from backend.services import clubs as club_service
+from backend.services.club_page import require_storage_url
 
 router = APIRouter(prefix="/users/me", tags=["profile"], dependencies=[Depends(get_current_profile)])
 
@@ -171,7 +172,12 @@ async def update_profile_page(
     db: AsyncSession = Depends(get_db),
 ) -> ProfileFieldsOut:
     # Partial update: only what was sent; null/"" clears.
-    for field, value in body.model_dump(exclude_unset=True).items():
+    changes = body.model_dump(exclude_unset=True)
+    # Pictures must be files the user uploaded into their own folder
+    # (users/<id>/ in the club-media bucket), never outside links.
+    for field, value in changes.items():
+        require_storage_url(value, f"users/{profile.id}", field)
+    for field, value in changes.items():
         setattr(profile, field, value)
     await db.commit()
     return ProfileFieldsOut(avatar_url=profile.avatar_url, cover_url=profile.cover_url)

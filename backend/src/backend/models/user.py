@@ -55,5 +55,5 @@ class User(Base, TimestampMixin):
     # backend/sql/2026-11-25-abeed-user-profile.sql. Edited through
     # PATCH /users/me/page (routers/profile.py), not the wizard. (No bio: the
     # profile is private, so a bio would only ever be read by its author.)
-    avatar_url: Mapped[str | None] = mapped_column(Text)  # profile picture, https only
-    cover_url: Mapped[str | None] = mapped_column(Text)  # cover image, https only
+    avatar_url: Mapped[str | None] = mapped_column(Text)  # profile picture, a file in users/<id>/ of the club-media bucket
+    cover_url: Mapped[str | None] = mapped_column(Text)  # cover image, same folder rule

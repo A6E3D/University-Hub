@@ -4,7 +4,7 @@
 // window to that editor. The page's shortcuts (camera on the picture, "Edit
 // cover photo") open it straight on the matching editor.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Crop, ImageUp, Link2, Trash2 } from 'lucide-react'
+import { ArrowLeft, Crop, ImageUp, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { FieldFooter } from '@/components/form-parts'
 import { Button } from '@/components/ui/button'
@@ -164,16 +164,15 @@ type FormProps = {
   onCancel: () => void
 }
 
-/** Picture / cover editor: upload from your computer (main way) or paste a
- * link (fallback). Same flow as the club logo editor: nothing is uploaded
- * until Save, so cancelling leaves no stray files. */
+/** Picture / cover editor: upload from your computer (the only way - the API
+ * refuses links outside your own storage folder). Same flow as the club logo
+ * editor: nothing is uploaded until Save, so cancelling leaves no stray
+ * files. */
 function ProfileImageForm({ kind, profile, onDirtyChange, onSaved, onCancel }: FormProps & { kind: 'avatar' | 'cover' }) {
   const field = kind === 'avatar' ? 'avatar_url' : 'cover_url'
   const savedUrl = profile[field]
   const fileInput = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
-  const [showLink, setShowLink] = useState(false)
-  const [link, setLink] = useState('')
   const [removed, setRemoved] = useState(false)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
@@ -184,13 +183,13 @@ function ProfileImageForm({ kind, profile, onDirtyChange, onSaved, onCancel }: F
   const [original, setOriginal] = useState<File | string | null>(null)
   const [cropping, setCropping] = useState<{ source: File | string; first: boolean } | null>(null)
 
-  const dirty = file !== null || link.trim() !== '' || removed
+  const dirty = file !== null || removed
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
   const previewUrl = useMemo(() => (file ? URL.createObjectURL(file) : null), [file])
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl)
   }, [previewUrl])
-  const draft = removed ? null : (previewUrl ?? (link.trim() || savedUrl))
+  const draft = removed ? null : (previewUrl ?? savedUrl)
 
   const pick = (picked: File | undefined) => {
     if (!picked) return
@@ -198,7 +197,6 @@ function ProfileImageForm({ kind, profile, onDirtyChange, onSaved, onCancel }: F
     if (problem) return setError(problem)
     setFile(picked)
     setOriginal(picked)
-    setLink('')
     setRemoved(false)
     setError(undefined)
     // Open the crop editor straight away: the moment you pick a photo is
@@ -210,7 +208,7 @@ function ProfileImageForm({ kind, profile, onDirtyChange, onSaved, onCancel }: F
     setSaving(true)
     setError(undefined)
     try {
-      const url = file ? await uploadUserImage(profile.id, kind, file) : link.trim() || null
+      const url = file ? await uploadUserImage(profile.id, kind, file) : null
       await updateProfilePage({ [field]: url })
       // Old file removed only after the profile stops pointing at it.
       if (savedUrl && savedUrl !== url) void removeClubImage(savedUrl)
@@ -239,15 +237,14 @@ function ProfileImageForm({ kind, profile, onDirtyChange, onSaved, onCancel }: F
           // The crop is a new file: it's what gets uploaded on Save.
           setOriginal((o) => o ?? cropping.source)
           setFile(cropped)
-          setLink('')
           setRemoved(false)
           setCropping(null)
         }}
       />
     )
-  // What "Crop" works on: the full original, else a pasted link, else the
-  // photo that's already saved.
-  const cropSource = original ?? (link.trim() || savedUrl)
+  // What "Crop" works on: the full original, else the photo that's already
+  // saved.
+  const cropSource = original ?? savedUrl
 
   return (
     <div className="flex flex-col gap-5">
@@ -271,24 +268,19 @@ function ProfileImageForm({ kind, profile, onDirtyChange, onSaved, onCancel }: F
           <ImageUp aria-hidden="true" />
           Upload photo
         </Button>
-        <Button variant="outline" onClick={() => setShowLink((v) => !v)} disabled={saving} aria-expanded={showLink}>
-          <Link2 aria-hidden="true" />
-          Use a link
-        </Button>
         {cropSource && !removed && (
           <Button variant="outline" onClick={() => setCropping({ source: cropSource, first: false })} disabled={saving}>
             <Crop aria-hidden="true" />
             Crop
           </Button>
         )}
-        {(savedUrl || file || link) && !removed && (
+        {(savedUrl || file) && !removed && (
           <Button
             variant="outline"
             disabled={saving}
             onClick={() => {
               setFile(null)
               setOriginal(null)
-              setLink('')
               setRemoved(savedUrl !== null)
             }}
           >
@@ -300,24 +292,6 @@ function ProfileImageForm({ kind, profile, onDirtyChange, onSaved, onCancel }: F
       <p className="-mt-3 text-xs text-muted-foreground">
         JPG, PNG, WebP or GIF, up to 5 MB. Use Crop to frame it.
       </p>
-      {showLink && (
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={`${kind}-link`}>Image link</Label>
-          <Input
-            id={`${kind}-link`}
-            type="url"
-            placeholder="https://…"
-            value={link}
-            onChange={(e) => {
-              setLink(e.target.value)
-              setFile(null)
-              setOriginal(null)
-              setRemoved(false)
-              setError(undefined)
-            }}
-          />
-        </div>
-      )}
       <FieldFooter id={`${kind}-error`} error={error} />
       <div className="flex justify-end gap-2 border-t-2 border-foreground pt-4">
         <Button variant="outline" onClick={onCancel} disabled={saving}>

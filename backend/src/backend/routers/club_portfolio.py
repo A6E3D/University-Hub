@@ -489,7 +489,9 @@ async def update_club_media(
     media = await _get_club_media(db, club_id, media_id)
     changes = body.model_dump(exclude_unset=True)
     if "url" in changes:
-        # Cropped version of the same photo (see ClubMediaUpdate).
+        # Cropped version of the same photo (see ClubMediaUpdate). Same rule
+        # as adding a photo: only a file in this club's storage folder.
+        club_page.require_club_storage_url(changes["url"], club_id, "url")
         media.url = changes["url"]
     if "caption" in changes:
         media.caption = changes["caption"]

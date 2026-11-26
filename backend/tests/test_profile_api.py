@@ -22,6 +22,7 @@ from backend.backend_api import app  # noqa: E402
 from backend.db_helper import get_db  # noqa: E402
 from backend.models import Base, Club, ClubMember, Event, EventSignup, User, app_tables  # noqa: E402
 from backend.models.club import ClubMedia  # noqa: E402
+from backend.services.club_page import storage_prefix  # noqa: E402
 
 pytestmark = pytest.mark.asyncio
 PHOTO = "https://images.example.com/p.jpg"
@@ -140,21 +141,38 @@ async def test_your_clubs_only_for_executives(env):
     assert not {club["name"] for club in data["suggested"]} & {"Chess", "Robots"}
 
 
+def own_image(u: User, name: str, folder: str = "avatar") -> str:
+    """A file in the user's own folder of the bucket, the only links accepted."""
+    return f"{storage_prefix(f'users/{u.id}')}{folder}/{name}"
+
+
 async def test_update_profile_pictures(env):
-    c = env["client"]
-    r = await c.patch("/users/me/page", json={"avatar_url": "https://img.example.com/a.png"})
+    c, me = env["client"], env["me"]
+    avatar = own_image(me, "a.png")
+    r = await c.patch("/users/me/page", json={"avatar_url": avatar})
     assert r.status_code == 200, r.text
-    assert r.json() == {"avatar_url": "https://img.example.com/a.png", "cover_url": None}
-    assert (await c.get("/users/me")).json()["avatar_url"].endswith("a.png")
+    assert r.json() == {"avatar_url": avatar, "cover_url": None}
+    assert (await c.get("/users/me")).json()["avatar_url"] == avatar
     # Partial: sending only the cover keeps the picture; "" clears.
-    r = await c.patch("/users/me/page", json={"cover_url": "https://img.example.com/c.png"})
-    assert r.json()["avatar_url"].endswith("a.png")
+    r = await c.patch("/users/me/page", json={"cover_url": own_image(me, "c.png", "cover")})
+    assert r.json()["avatar_url"] == avatar
     assert (await c.patch("/users/me/page", json={"avatar_url": ""})).json()["avatar_url"] is None
 
 
-@pytest.mark.parametrize("body", [{"avatar_url": "http://insecure.example.com/a.png"}, {"cover_url": "javascript:alert(1)"}])
-async def test_invalid_profile_images_are_422(env, body):
-    assert (await env["client"].patch("/users/me/page", json=body)).status_code == 422
+@pytest.mark.parametrize(
+    "make_body",
+    [
+        lambda env: {"avatar_url": "http://insecure.example.com/a.png"},
+        lambda env: {"cover_url": "javascript:alert(1)"},
+        # Outside hosts, someone else's folder and path tricks are refused.
+        lambda env: {"avatar_url": "https://img.example.com/a.png"},
+        lambda env: {"avatar_url": own_image(env["other"], "a.png")},
+        lambda env: {"cover_url": own_image(env["me"], "../../x/cover/c.png", "cover")},
+        lambda env: {"cover_url": storage_prefix(f"users/{env['me'].id}")},
+    ],
+)
+async def test_invalid_profile_images_are_422(env, make_body):
+    assert (await env["client"].patch("/users/me/page", json=make_body(env))).status_code == 422
 
 
 async def test_suggested_clubs_follow_my_interests(env):

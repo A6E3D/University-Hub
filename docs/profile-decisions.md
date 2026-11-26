@@ -41,7 +41,7 @@ Everything else is new, in Abeed's own files: `routers/profile.py`, `api_types/p
 | Unlike / unsave in the viewer → the photo disappears from the profile **when you close the viewer**, not instantly. | Like Instagram: the photo doesn't vanish while you're looking at it (and you can change your mind). |
 | The viewer reads each photo's own club (`photo.club`) on the profile; on the club page it uses the page's club. Edit/Delete never appear on the profile. | Profile photos come from many clubs. The profile is for browsing, not managing club galleries. |
 | **Edit profile** window like the club's Edit page: overview (picture, cover, details) → Edit switches the same window; shortcuts on the page (camera on picture, Edit cover photo) open the matching editor directly. | Same Facebook-style pattern Abeed chose for clubs. |
-| Picture and cover: **upload from your computer** (main) or **paste a link**; preview before saving; upload only on Save; old file deleted after the profile stops pointing at it. | Same flow and rules as club logos/covers (https only, JPG/PNG/WebP/GIF, 5 MB). |
+| Picture and cover: **upload from your computer** only (the "paste a link" fallback was removed on 2026-11-26); preview before saving; upload only on Save; old file deleted after the profile stops pointing at it. | Same flow and rules as club logos/covers (JPG/PNG/WebP/GIF, 5 MB). The API only accepts files in your own `users/<id>/` folder of the `club-media` bucket, so an outside host can never log who views your picture once avatars show anywhere public. |
 | Files go in the same `club-media` bucket under `users/<your id>/avatar|cover/`, and a storage rule only lets **you** write to your own folder. | One bucket, one set of rules; nobody can overwrite someone else's picture. |
 | Name / major / year save through the **existing `PATCH /users/me`** (onboarding's endpoint); picture / cover through the new `PATCH /users/me/page`. | One place to edit each field. `PATCH /users/me` replaces all wizard fields, so the page sends the current values for the ones it doesn't edit (pronouns, campus role, interests). |
 | Year picker only for students. | The backend already clears the year for non-students (wizard rule). |
@@ -96,7 +96,7 @@ Everything else is new, in Abeed's own files: `routers/profile.py`, `api_types/p
 | Endpoint | What it does |
 |---|---|
 | `GET /users/me/page` | Everything the page shows: followed clubs and suggested clubs (directory card shape), events, liked photos, saved photos (each photo with its club and event). One request. |
-| `PATCH /users/me/page` | Picture and cover. Partial; `null` or `""` clears; https-only links. |
+| `PATCH /users/me/page` | Picture and cover. Partial; `null` or `""` clears; URLs must be files in `{SUPABASE_URL}/storage/v1/object/public/club-media/users/<your id>/`, anything else is a 422. |
 
 Liking/saving still uses the club page endpoints (`/clubs/{id}/media/{photo}/like|save`), so a heart is the same heart everywhere.
 
