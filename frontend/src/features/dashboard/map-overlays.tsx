@@ -41,7 +41,11 @@ export function FilterChips({ value, onChange, heat, onHeatChange }: FilterChips
           heat ? 'bg-brand-yellow text-ink' : 'bg-card text-foreground hover:bg-accent',
         )}
       >
-        <span className="size-[11px] rounded-full border-[1.5px] border-ink bg-[linear-gradient(90deg,var(--brand-mint),var(--brand-yellow),var(--brand-orange),var(--brand-red))]" />
+        {/* Both heat layers: incidents (mint -> red) and activity (lavender). */}
+        <span className="flex -space-x-1" aria-hidden>
+          <span className="size-[11px] rounded-full border-[1.5px] border-ink bg-[linear-gradient(90deg,var(--brand-mint),var(--brand-yellow),var(--brand-orange),var(--brand-red))]" />
+          <span className="size-[11px] rounded-full border-[1.5px] border-ink bg-brand-lavender" />
+        </span>
         Heat map {heat ? 'on' : 'off'}
       </button>
     </div>
@@ -52,6 +56,8 @@ const LEGEND = [
   { label: 'Live now', className: 'rounded-full bg-brand-mint' },
   { label: 'Upcoming', className: 'rounded-full bg-brand-pink' },
   { label: 'Incident', className: 'rounded-[3px] bg-brand-orange' },
+  // Not a pin: "Activity now" signals, on the lavender heat layer and label counts.
+  { label: 'Activity', className: 'rounded-full bg-brand-lavender' },
   { label: 'Selected', className: 'rounded-[3px] bg-brand-yellow' },
 ]
 

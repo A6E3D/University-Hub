@@ -6,22 +6,32 @@ import 'leaflet.heat'
 import { useEffect, useRef } from 'react'
 import { useMap } from 'react-leaflet'
 
-/** Heat gradient mint -> yellow -> orange -> red, read from the design tokens. */
-function brandGradient(): Record<number, string> {
-  const style = getComputedStyle(document.documentElement)
-  const token = (name: string) => style.getPropertyValue(name).trim()
-  return {
-    0.2: token('--brand-mint'),
-    0.5: token('--brand-yellow'),
-    0.75: token('--brand-orange'),
-    1: token('--brand-red'),
-  }
+/** Gradient stops -> design token names. */
+export type HeatGradient = Record<number, `--${string}`>
+
+/** The incident gradient mint -> yellow -> orange -> red (the default). */
+const INCIDENT_GRADIENT: HeatGradient = {
+  0.2: '--brand-mint',
+  0.5: '--brand-yellow',
+  0.75: '--brand-orange',
+  1: '--brand-red',
 }
 
-/** `points` are [lat, lng, weight] with weight in 0..1. */
-export function HeatLayer({ points }: { points: L.HeatLatLngTuple[] }) {
+/** Resolves the token names to colours. */
+function brandGradient(gradient: HeatGradient): Record<number, string> {
+  const style = getComputedStyle(document.documentElement)
+  return Object.fromEntries(
+    Object.entries(gradient).map(([stop, name]) => [stop, style.getPropertyValue(name).trim()]),
+  )
+}
+
+/** `points` are [lat, lng, weight] with weight in 0..1. `gradient` maps
+ * stops to design tokens; it defaults to the incident colours. */
+export function HeatLayer({ points, gradient = INCIDENT_GRADIENT }: { points: L.HeatLatLngTuple[]; gradient?: HeatGradient }) {
   const map = useMap()
   const layerRef = useRef<L.HeatLayer | null>(null)
+  // By value, so an inline object literal doesn't rebuild the layer each render.
+  const gradientKey = JSON.stringify(gradient)
 
   useEffect(() => {
     const layer = L.heatLayer([], {
@@ -30,18 +40,19 @@ export function HeatLayer({ points }: { points: L.HeatLatLngTuple[] }) {
       max: 1,
       maxZoom: 17,
       minOpacity: 0.35,
-      gradient: brandGradient(),
+      gradient: brandGradient(JSON.parse(gradientKey) as HeatGradient),
     }).addTo(map)
     layerRef.current = layer
     return () => {
       layer.remove()
       layerRef.current = null
     }
-  }, [map])
+  }, [map, gradientKey])
 
+  // Also after a gradient change, which rebuilds the layer empty.
   useEffect(() => {
     layerRef.current?.setLatLngs(points)
-  }, [points])
+  }, [points, gradientKey])
 
   return null
 }
