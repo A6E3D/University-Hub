@@ -40,6 +40,19 @@ export type ClubMedia = {
   liked_by_me: boolean
   /** Private bookmark; only this user sees what they saved. */
   saved_by_me: boolean
+  /** Only on the profile page, where photos come from many clubs: which club
+   * (and event) each one belongs to. The club page leaves these out because
+   * every photo there is from that club. */
+  club?: PhotoClub
+  event?: { id: number; title: string; start_time: string } | null
+}
+
+/** Enough of a club to label a photo with its name and logo. */
+export type PhotoClub = {
+  id: number
+  name: string
+  category: ClubPortfolio['category']
+  logo_url: string | null
 }
 
 /** Result of like / unlike / save / unsave: the server's real state after. */

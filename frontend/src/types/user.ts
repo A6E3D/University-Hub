@@ -33,4 +33,8 @@ export type UserProfile = {
   /** Null until the setup wizard is finished - RequireProfile sends them there. */
   onboarded_at: string | null
   created_at: string
+  // Profile page (Abeed, 2026-11-25). Edited through PATCH /users/me/page.
+  /** Profile picture; also shown in the top bar's account button. */
+  avatar_url: string | null
+  cover_url: string | null
 }

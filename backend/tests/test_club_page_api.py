@@ -282,6 +282,12 @@ async def test_gallery_add_edit_delete_and_preview(env):
 
     r = await c.patch(f"/clubs/1/media/{ids[0]}", json={"caption": ""})
     assert r.json()["caption"] is None
+    # Cropping points the photo at the cropped file; caption and event stay.
+    r = await c.patch(f"/clubs/1/media/{ids[1]}", json={"url": f"{PHOTO}?cropped"})
+    assert r.status_code == 200, r.text
+    assert (r.json()["url"], r.json()["caption"], r.json()["event_id"]) == (f"{PHOTO}?cropped", "c1", 4)
+    assert (await c.patch(f"/clubs/1/media/{ids[1]}", json={"url": None})).status_code == 422
+    assert (await c.patch(f"/clubs/1/media/{ids[1]}", json={"url": "http://x.com/a.jpg"})).status_code == 422
     assert (await c.delete(f"/clubs/1/media/{ids[0]}")).status_code == 204
     assert len((await c.get("/clubs/1/media")).json()) == 6
 

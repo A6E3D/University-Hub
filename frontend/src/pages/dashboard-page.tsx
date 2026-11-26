@@ -183,12 +183,12 @@ export function DashboardPage() {
   }
 
   return (
-    // Exactly the viewport under AppShell's 4rem header, so only the side
+    // Exactly the viewport under AppShell's 5rem (80px) header, so only the side
     // panel scrolls. `md:flex-none` matters: as a flex-1 item this would grow
     // to fit a long activity list, stretching the map and pushing its
     // bottom buttons off screen. On narrow screens the map stacks on top and
     // the panel scrolls underneath.
-    <div className="flex flex-1 flex-col md:h-[calc(100svh-4rem)] md:flex-none md:flex-row">
+    <div className="flex flex-1 flex-col md:h-[calc(100svh-5rem)] md:flex-none md:flex-row">
       <aside className="order-2 flex min-h-0 w-full shrink-0 flex-col overflow-y-auto border-t-2 border-foreground bg-card md:order-none md:w-[390px] md:border-t-0 md:border-r-2">
         {panel}
       </aside>

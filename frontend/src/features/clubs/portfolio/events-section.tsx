@@ -1,6 +1,6 @@
 // Owner: Muhammad Abeed Hassan. Upcoming events as cards. Executives see New
 // event, and a "⋯" menu on each card with Edit and Cancel event.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
 import { ArrowRight, Ban, ChevronDown, ChevronUp, ImagePlus, MapPin, Pencil, Plus } from 'lucide-react'
@@ -19,6 +19,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/features/clubs/api'
 import { CardMenu } from '@/features/clubs/portfolio/card-menu'
+import { HappeningNow } from '@/features/clubs/portfolio/happening-now'
+import { isLive, useNow } from '@/features/clubs/portfolio/live'
 import type { PortfolioEvent } from '@/features/clubs/portfolio/types'
 import { cancelEvent } from '@/features/events/api'
 import { EventPoster } from '@/features/events/components/event-poster'
@@ -27,30 +29,6 @@ import { cn } from '@/lib/utils'
 
 /** Cards shown before "See all events". 3 = one row on desktop. */
 const PREVIEW_COUNT = 3
-/** How often the page re-checks which events are live, so a card turns
- * "Happening now" when its event starts without a reload. */
-const LIVE_TICK_MS = 30_000
-
-/** Live = started and not ended yet (same rule as the dashboard's "Live
- * now"). Cancelled events are never live. */
-function isLive(event: PortfolioEvent, now: number): boolean {
-  return (
-    event.status !== 'cancelled' &&
-    parseISO(event.start_time).getTime() <= now &&
-    (event.end_time === null || now < parseISO(event.end_time).getTime())
-  )
-}
-
-/** Clock that ticks every LIVE_TICK_MS (one timer for the whole section). */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), LIVE_TICK_MS)
-    return () => window.clearInterval(id)
-  }, [])
-  return now
-}
-
 export function EventsSection({
   clubId,
   events,
@@ -269,21 +247,5 @@ function EventCard({
       </div>
       </div>
     </li>
-  )
-}
-
-/** Mint "Happening now" pill with a gently pulsing dot (Abeed, 2026-11-25).
- * Only the dot pulses, not the text, so it draws the eye without being
- * hard to read. The pulse turns off for people who ask their system for
- * reduced motion. */
-function HappeningNow() {
-  return (
-    <span className="inline-flex items-center gap-2 rounded-full border-2 border-foreground bg-brand-mint px-3 py-1 text-xs font-semibold text-ink uppercase shadow-hard-sm">
-      <span className="relative flex size-2.5" aria-hidden="true">
-        <span className="absolute inline-flex size-full animate-ping rounded-full bg-ink/60 motion-reduce:animate-none" />
-        <span className="relative inline-flex size-2.5 rounded-full bg-ink" />
-      </span>
-      Happening now
-    </span>
   )
 }

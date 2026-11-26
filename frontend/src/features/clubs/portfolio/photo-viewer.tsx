@@ -70,7 +70,10 @@ export function PhotoViewer({
   onClose,
   onChanged,
 }: {
-  club: ClubPortfolioWithMembership
+  /** The club page passes its club. The profile page leaves it out: there,
+   * each photo carries its own club (photo.club), since liked / saved photos
+   * come from many clubs. */
+  club?: ClubPortfolioWithMembership
   photos: ClubMedia[]
   startIndex: number
   /** What's being browsed, e.g. "Gallery" or an event's name (screen readers). */
@@ -101,8 +104,13 @@ export function PhotoViewer({
   }, [])
 
   const photo = photos[index]
-  const events = [...club.upcoming_events, ...club.past_events]
-  const event = photo ? events.find((e) => e.id === photo.event_id) : undefined
+  const events = club ? [...club.upcoming_events, ...club.past_events] : []
+  // Whose photo this is: its own club (profile page) or the page's club.
+  const owner = photo?.club ?? club
+  const event = photo?.event ?? (photo ? events.find((e) => e.id === photo.event_id) : undefined)
+  // Edit / delete only on the club's own page, for its executives. The
+  // profile never offers them (it's for browsing what you liked and saved).
+  const canEdit = Boolean(club?.can_edit) && !photo?.club
   const hasPrev = index > 0
   const hasNext = index < photos.length - 1
 
@@ -130,7 +138,7 @@ export function PhotoViewer({
     return () => window.clearTimeout(t)
   }, [burst])
 
-  if (!photo) return null
+  if (!photo || !owner) return null
 
   const replace = (next: ClubMedia) => setPhotos((list) => list.map((p) => (p.id === next.id ? next : p)))
 
@@ -147,7 +155,7 @@ export function PhotoViewer({
     )
     setBusy(kind)
     try {
-      const result = await setPhotoReaction(club.id, photo.id, kind, on)
+      const result = await setPhotoReaction(owner.id, photo.id, kind, on)
       // Then the server's real numbers (someone else may have liked too).
       replace({ ...before, like_count: result.like_count, liked_by_me: result.liked_by_me, saved_by_me: result.saved_by_me })
       if (kind === 'save') toast.success(on ? 'Saved.' : 'Removed from saved.')
@@ -162,7 +170,7 @@ export function PhotoViewer({
   const remove = async () => {
     setDeleting(true)
     try {
-      await deleteClubMedia(club.id, photo.id)
+      await deleteClubMedia(owner.id, photo.id)
       void removeClubImage(photo.url)
       const rest = photos.filter((p) => p.id !== photo.id)
       setConfirmDelete(false)
@@ -299,7 +307,7 @@ export function PhotoViewer({
             <img
               key={photo.id}
               src={photo.url}
-              alt={photo.caption ?? `Photo from ${club.name}`}
+              alt={photo.caption ?? `Photo from ${owner.name}`}
               draggable={false}
               className="absolute inset-0 size-full object-cover animate-in fade-in-0 duration-200"
             />
@@ -315,14 +323,14 @@ export function PhotoViewer({
                 </div>
               )}
               <div className="flex items-center gap-2.5 text-cream">
-                <ClubLogo club={club} className="size-9 border-2 text-sm" />
-                <span className="min-w-0 truncate text-sm font-semibold">{club.name}</span>
+                <ClubLogo club={owner} className="size-9 border-2 text-sm" />
+                <span className="min-w-0 truncate text-sm font-semibold">{owner.name}</span>
                 {/* Relative like Instagram ("5w ago"), exact date on hover. */}
                 <time dateTime={photo.created_at} title={format(posted, 'PPP')} className="shrink-0 text-xs text-cream/70">
                   {formatDistanceToNowStrict(posted)}
                 </time>
                 <span className="ml-auto flex items-center gap-1">
-                  {club.can_edit && (
+                  {canEdit && (
                     <CardMenu
                       label="Photo options"
                       className="bg-transparent"
@@ -381,7 +389,7 @@ export function PhotoViewer({
 
       {editing && (
         <PhotoDetailsDialog
-          clubId={club.id}
+          clubId={owner.id}
           photo={photo}
           events={events}
           onClose={() => setEditing(false)}

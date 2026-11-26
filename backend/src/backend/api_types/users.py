@@ -81,5 +81,9 @@ class UserOut(BaseModel):
     # NULL until the setup wizard is finished; the frontend sends them to it.
     onboarded_at: datetime | None
     created_at: datetime
+    # Profile page (Abeed, additive with defaults): shown in the account menu
+    # (profile picture) and on /profile.
+    avatar_url: str | None = None
+    cover_url: str | None = None
 
     model_config = {"from_attributes": True}

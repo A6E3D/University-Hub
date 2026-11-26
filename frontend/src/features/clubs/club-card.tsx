@@ -33,7 +33,9 @@ export function ClubCard({
   onFollowChange: (result: FollowResult) => void
 }) {
   return (
-    <li className="relative flex h-full flex-col rounded-xl border-2 border-foreground bg-card shadow-hard transition-[transform,box-shadow] duration-200 ease-out hover:z-10 hover:scale-[1.03] hover:shadow-hard-lg motion-reduce:transition-none motion-reduce:hover:scale-100">
+    // A <div>, not an <li>: the caller supplies the list item, so the same
+    // card works in the directory grid and in carousels.
+    <div className="relative flex h-full flex-col rounded-xl border-2 border-foreground bg-card shadow-hard transition-[transform,box-shadow] duration-200 ease-out hover:z-10 hover:scale-[1.03] hover:shadow-hard-lg motion-reduce:transition-none motion-reduce:hover:scale-100">
       {/* Cover, clipped to the card's rounded top corners. */}
       <div className="relative overflow-hidden rounded-t-[10px]">
         <ClubCover club={club} className="h-36 border-b-2 border-foreground" />
@@ -87,6 +89,6 @@ export function ClubCard({
           )}
         </div>
       </div>
-    </li>
+    </div>
   )
 }

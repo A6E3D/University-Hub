@@ -55,7 +55,7 @@ export function CampusMapPage() {
   const visiblePins = pins?.filter((pin) => pin.id !== moveEventId) ?? []
 
   return (
-    <div className="flex flex-col min-[860px]:h-[calc(100svh-4rem)] min-[860px]:flex-row">
+    <div className="flex flex-col min-[860px]:h-[calc(100svh-5rem)] min-[860px]:flex-row">
       <aside className="order-2 w-full border-t-2 border-foreground bg-card min-[860px]:order-1 min-[860px]:w-[390px] min-[860px]:shrink-0 min-[860px]:overflow-y-auto min-[860px]:border-t-0 min-[860px]:border-r-2">
         {selected ? (
           <EventPanel

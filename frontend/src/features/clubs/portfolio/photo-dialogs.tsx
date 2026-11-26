@@ -1,7 +1,8 @@
 // Owner: Muhammad Abeed Hassan. Executive windows for the gallery: add photos
-// (upload several at once) and edit one photo's caption / event.
+// (upload several at once) and edit one photo's caption / event. Both can crop
+// photos (Abeed, 2026-11-26) with the shared ImageCropper.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ImagePlus, X } from 'lucide-react'
+import { Crop, ImagePlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -10,7 +11,9 @@ import { Label } from '@/components/ui/label'
 import { errorMessage } from '@/features/clubs/api'
 import { addClubMedia, updateClubMedia } from '@/features/clubs/portfolio/api'
 import { DiscardDialog } from '@/features/clubs/portfolio/discard-dialog'
-import { ACCEPTED_IMAGE_TYPES, checkImageFile, uploadClubImage } from '@/features/clubs/portfolio/storage'
+import { GALLERY_SHAPES } from '@/features/clubs/portfolio/crop-shapes'
+import { ImageCropper } from '@/features/clubs/portfolio/image-cropper'
+import { ACCEPTED_IMAGE_TYPES, checkImageFile, removeClubImage, uploadClubImage } from '@/features/clubs/portfolio/storage'
 import type { ClubMedia, PortfolioEvent } from '@/features/clubs/portfolio/types'
 import { useUnsavedWarning } from '@/features/clubs/portfolio/use-unsaved-warning'
 
@@ -52,7 +55,13 @@ function EventSelect({
   )
 }
 
-type Picked = { key: string; file: File; caption: string }
+// `file` is what gets uploaded (the crop, if any); `original` is the photo as
+// picked, so cropping again starts from the whole picture.
+type Picked = { key: string; file: File; original: File; caption: string }
+
+// Gallery photos aren't resized beyond this (a crop of a phone photo is often
+// 3000px+; the viewer is at most ~520px wide, so 1600 is plenty for zooming).
+const GALLERY_MAX_WIDTH = 1600
 
 export function AddPhotosDialog({
   clubId,
@@ -78,6 +87,9 @@ export function AddPhotosDialog({
   const [eventId, setEventId] = useState<number | null>(defaultEventId)
   const [progress, setProgress] = useState<string | null>(null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  // Which picked photo is open in the crop editor (null = the list).
+  const [croppingKey, setCroppingKey] = useState<string | null>(null)
+  const croppingItem = picked.find((p) => p.key === croppingKey)
   const busy = progress !== null
   useUnsavedWarning(picked.length > 0)
 
@@ -92,7 +104,7 @@ export function AddPhotosDialog({
     for (const file of Array.from(files)) {
       const problem = checkImageFile(file)
       if (problem) toast.error(problem)
-      else next.push({ key: crypto.randomUUID(), file, caption: '' })
+      else next.push({ key: crypto.randomUUID(), file, original: file, caption: '' })
     }
     setPicked((prev) => {
       const all = [...prev, ...next]
@@ -133,6 +145,27 @@ export function AddPhotosDialog({
     <>
       <Dialog open onOpenChange={(open) => !open && close()}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+          {croppingItem ? (
+            // The crop editor takes over the window (one photo at a time),
+            // then goes back to the list with that photo's crop applied.
+            <>
+              <DialogHeader>
+                <DialogTitle className="text-display text-3xl">Crop photo</DialogTitle>
+                <DialogDescription className="truncate">{croppingItem.original.name}</DialogDescription>
+              </DialogHeader>
+              <ImageCropper
+                source={croppingItem.original}
+                shapes={GALLERY_SHAPES}
+                maxWidth={GALLERY_MAX_WIDTH}
+                onCancel={() => setCroppingKey(null)}
+                onApply={(file) => {
+                  setPicked((prev) => prev.map((p) => (p.key === croppingItem.key ? { ...p, file } : p)))
+                  setCroppingKey(null)
+                }}
+              />
+            </>
+          ) : (
+          <>
           <DialogHeader>
             <DialogTitle className="text-display text-3xl">Add photos</DialogTitle>
             <DialogDescription>
@@ -168,7 +201,17 @@ export function AddPhotosDialog({
                   <img src={previews.get(item.key)} alt="" className="size-20 shrink-0 rounded-sm object-cover" />
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs text-muted-foreground">{item.file.name}</span>
+                      <span className="truncate text-xs text-muted-foreground">{item.original.name}</span>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Crop ${item.original.name}`}
+                        disabled={busy}
+                        onClick={() => setCroppingKey(item.key)}
+                        className="ml-auto"
+                      >
+                        <Crop aria-hidden="true" />
+                      </Button>
                       <Button
                         variant="ghost"
                         size="icon-xs"
@@ -221,6 +264,8 @@ export function AddPhotosDialog({
               {progress ?? `Add ${picked.length || ''} photo${picked.length === 1 ? '' : 's'}`}
             </Button>
           </DialogFooter>
+          </>
+          )}
         </DialogContent>
       </Dialog>
       <DiscardDialog open={confirmDiscard} onKeepEditing={() => setConfirmDiscard(false)} onDiscard={onClose} />
@@ -228,8 +273,9 @@ export function AddPhotosDialog({
   )
 }
 
-/** Edit one photo's caption and event tag. The image itself can't be swapped:
- * replacing a photo is delete + add, so future likes stay with the right image. */
+/** Edit one photo's caption, event tag and crop. The picture itself can't be
+ * swapped for a different one: that's delete + add, so likes stay with the
+ * right image. A crop is still the same picture, so it keeps its likes. */
 export function PhotoDetailsDialog({
   clubId,
   photo,
@@ -247,12 +293,22 @@ export function PhotoDetailsDialog({
   const [caption, setCaption] = useState(photo.caption ?? '')
   const [eventId, setEventId] = useState(photo.event_id)
   const [saving, setSaving] = useState(false)
-  const dirty = caption !== (photo.caption ?? '') || eventId !== photo.event_id
+  // The cropped version, uploaded only on Save (cancel leaves no stray file).
+  const [cropped, setCropped] = useState<File | null>(null)
+  const [cropping, setCropping] = useState(false)
+  const preview = useMemo(() => (cropped ? URL.createObjectURL(cropped) : null), [cropped])
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview)
+  }, [preview])
+  const dirty = cropped !== null || caption !== (photo.caption ?? '') || eventId !== photo.event_id
 
   const save = async () => {
     setSaving(true)
     try {
-      const updated = await updateClubMedia(clubId, photo.id, { caption: caption.trim() || null, event_id: eventId })
+      const url = cropped ? await uploadClubImage(clubId, 'gallery', cropped) : undefined
+      const updated = await updateClubMedia(clubId, photo.id, { url, caption: caption.trim() || null, event_id: eventId })
+      // The uncropped file is deleted only once the photo points at the crop.
+      if (url) void removeClubImage(photo.url)
       await onDone(updated)
       toast.success('Photo updated.')
       onClose()
@@ -270,7 +326,32 @@ export function PhotoDetailsDialog({
           <DialogTitle className="text-display text-3xl">Edit photo</DialogTitle>
           <DialogDescription className="sr-only">Change this photo's caption and event.</DialogDescription>
         </DialogHeader>
-        <img src={photo.url} alt={photo.caption ?? 'Club photo'} className="max-h-64 w-full rounded-lg border-2 border-foreground object-contain" />
+        {cropping ? (
+          // Always crops the saved photo (not an earlier unsaved crop), so
+          // "Crop" again starts from the whole picture.
+          <ImageCropper
+            source={photo.url}
+            shapes={GALLERY_SHAPES}
+            maxWidth={GALLERY_MAX_WIDTH}
+            onCancel={() => setCropping(false)}
+            onApply={(file) => {
+              setCropped(file)
+              setCropping(false)
+            }}
+          />
+        ) : (
+          <div className="flex flex-col items-start gap-2">
+            <img
+              src={preview ?? photo.url}
+              alt={photo.caption ?? 'Club photo'}
+              className="max-h-64 w-full rounded-lg border-2 border-foreground object-contain"
+            />
+            <Button variant="outline" size="sm" onClick={() => setCropping(true)} disabled={saving}>
+              <Crop aria-hidden="true" />
+              Crop
+            </Button>
+          </div>
+        )}
         <div className="flex flex-col gap-2">
           <Label htmlFor="photo-caption">Caption</Label>
           <Input
@@ -285,14 +366,18 @@ export function PhotoDetailsDialog({
           <Label htmlFor="photo-event">From an event?</Label>
           <EventSelect id="photo-event" events={events} value={eventId} onChange={setEventId} />
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button onClick={save} disabled={saving || !dirty}>
-            {saving ? 'Saving…' : 'Save'}
-          </Button>
-        </DialogFooter>
+        {/* Hidden while cropping: the crop editor has its own Cancel / Apply,
+            and two rows of buttons would be confusing. */}
+        {!cropping && (
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose} disabled={saving}>
+              Cancel
+            </Button>
+            <Button onClick={save} disabled={saving || !dirty}>
+              {saving ? (cropped ? 'Uploading…' : 'Saving…') : 'Save'}
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   )

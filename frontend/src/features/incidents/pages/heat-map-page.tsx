@@ -130,7 +130,7 @@ export function HeatMapPage() {
     selection?.kind === 'building' ? (buildings.find((b) => b.id === selection.id) ?? null) : null
 
   return (
-    <div className="flex flex-1 flex-col min-[860px]:h-[calc(100svh-4rem)] min-[860px]:flex-none min-[860px]:flex-row">
+    <div className="flex flex-1 flex-col min-[860px]:h-[calc(100svh-5rem)] min-[860px]:flex-none min-[860px]:flex-row">
       <aside
         ref={asideRef}
         className="order-2 flex shrink-0 flex-col gap-6 border-t-2 border-foreground bg-card p-5 min-[860px]:order-1 min-[860px]:w-[390px] min-[860px]:overflow-y-auto min-[860px]:border-t-0 min-[860px]:border-r-2"
