@@ -39,11 +39,11 @@ export function checkImageFile(file: File): string | null {
   return null
 }
 
-/** Uploads one image and returns its public https URL. */
-export async function uploadClubImage(clubId: number, folder: ImageFolder, file: File): Promise<string> {
+/** Uploads one image under `folder` and returns its public https URL. */
+async function uploadImage(folder: string, file: File): Promise<string> {
   const problem = checkImageFile(file)
   if (problem) throw new Error(problem)
-  const path = `clubs/${clubId}/${folder}/${crypto.randomUUID()}.${TYPES[file.type]}`
+  const path = `${folder}/${crypto.randomUUID()}.${TYPES[file.type]}`
   const { error } = await supabase.storage.from(BUCKET).upload(path, file, {
     contentType: file.type,
     // Random names never collide, so never overwrite by accident.
@@ -52,15 +52,28 @@ export async function uploadClubImage(clubId: number, folder: ImageFolder, file:
     cacheControl: '31536000',
   })
   if (error) {
-    // The most likely cause in development: the storage SQL file wasn't run
+    // The most likely cause in development: a storage SQL file wasn't run
     // in this developer's own Supabase project yet.
     throw new Error(
       error.message.includes('not found')
-        ? 'Photo storage isn’t set up yet. Run backend/sql/2026-11-24-abeed-club-media-storage.sql in Supabase.'
+        ? 'Photo storage isn’t set up yet. Run the storage SQL files in backend/sql in Supabase.'
         : `Upload failed: ${error.message}`,
     )
   }
   return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl
+}
+
+/** Club logo / cover / gallery photo, under clubs/<id>/. Only that club's
+ * executives may write there (bucket policy). */
+export function uploadClubImage(clubId: number, folder: ImageFolder, file: File): Promise<string> {
+  return uploadImage(`clubs/${clubId}/${folder}`, file)
+}
+
+/** A user's own profile picture or cover, under users/<their id>/. Only that
+ * user may write there (bucket policy in 2026-11-25-abeed-user-profile.sql).
+ * Same bucket as the club images: one place, one set of size/type rules. */
+export function uploadUserImage(userId: string, folder: 'avatar' | 'cover', file: File): Promise<string> {
+  return uploadImage(`users/${userId}/${folder}`, file)
 }
 
 /** Deletes a file we uploaded, after its record is gone (photo deleted, logo

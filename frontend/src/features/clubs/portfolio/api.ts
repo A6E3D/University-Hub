@@ -52,7 +52,8 @@ export async function addClubMedia(
 export async function updateClubMedia(
   clubId: number,
   mediaId: number,
-  body: { caption?: string | null; event_id?: number | null },
+  // `url` only for a cropped version of the same photo (see the backend's ClubMediaUpdate).
+  body: { url?: string; caption?: string | null; event_id?: number | null },
 ): Promise<ClubMedia> {
   return (await httpClient.patch<ClubMedia>(`/clubs/${clubId}/media/${mediaId}`, body)).data
 }

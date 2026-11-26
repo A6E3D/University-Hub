@@ -299,6 +299,16 @@ async def test_gallery_add_edit_delete_and_preview(env):
 
     r = await c.patch(f"/clubs/1/media/{ids[0]}", json={"caption": ""})
     assert r.json()["caption"] is None
+    # Cropping points the photo at the cropped file; caption and event stay.
+    cropped = storage_url(1, "cropped.jpg")
+    r = await c.patch(f"/clubs/1/media/{ids[1]}", json={"url": cropped})
+    assert r.status_code == 200, r.text
+    assert (r.json()["url"], r.json()["caption"], r.json()["event_id"]) == (cropped, "c1", 4)
+    # The crop must be a file in this club's own folder, like a new photo.
+    for bad in (None, "http://x.com/a.jpg", "https://tracker.example.com/x.jpg", storage_url(2, "x.jpg")):
+        r = await c.patch(f"/clubs/1/media/{ids[1]}", json={"url": bad})
+        assert r.status_code == 422, bad
+    assert (await c.get("/clubs/1/media")).json()[1]["url"] == cropped  # unchanged
     assert (await c.delete(f"/clubs/1/media/{ids[0]}")).status_code == 204
     assert len((await c.get("/clubs/1/media")).json()) == 6
 

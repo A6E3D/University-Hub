@@ -18,6 +18,7 @@ from backend.routers import (
     incidents,
     map,
     map_pins,
+    profile,
     signals,
     users,
 )
@@ -49,6 +50,8 @@ app.add_middleware(
 )
 
 app.include_router(users.router)
+# Abeed's profile page: /users/me/page (separate paths from users.router's /users/me).
+app.include_router(profile.router)
 app.include_router(buildings.router)
 app.include_router(events.router)
 app.include_router(map.router)

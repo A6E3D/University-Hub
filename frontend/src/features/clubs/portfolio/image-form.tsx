@@ -3,7 +3,7 @@
 // folder: the API refuses links to anywhere else (an outside host would see
 // the IP of everyone who opens the page).
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ImageUp, Trash2 } from 'lucide-react'
+import { Crop, ImageUp, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { FieldFooter } from '@/components/form-parts'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,8 @@ import { Label } from '@/components/ui/label'
 import { errorMessage, fieldErrors } from '@/features/clubs/api'
 import { updateClubPage } from '@/features/clubs/portfolio/api'
 import { ClubCover, ClubLogo } from '@/features/clubs/portfolio/cover'
+import { COVER_ASPECT } from '@/features/clubs/portfolio/crop-shapes'
+import { ImageCropper } from '@/features/clubs/portfolio/image-cropper'
 import { ACCEPTED_IMAGE_TYPES, checkImageFile, removeClubImage, uploadClubImage } from '@/features/clubs/portfolio/storage'
 import type { ClubPageUpdate, ClubPortfolioWithMembership } from '@/features/clubs/portfolio/types'
 
@@ -42,6 +44,12 @@ export function ImageForm({
   const [colour, setColour] = useState(club.cover_color)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
+  // Cropping (Abeed, 2026-11-26). `original` = the full photo before any
+  // crop (the upload, or the saved photo), so "Crop" always starts from the
+  // whole picture instead of cropping a crop. `cropping` = the crop editor is
+  // open; `first` = it opened by itself right after picking a file.
+  const [original, setOriginal] = useState<File | string | null>(null)
+  const [cropping, setCropping] = useState<{ source: File | string; first: boolean } | null>(null)
 
   const dirty = file !== null || removed || (isCover && colour !== club.cover_color)
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
@@ -67,8 +75,12 @@ export function ImageForm({
       return
     }
     setFile(picked)
+    setOriginal(picked)
     setRemoved(false)
     setError(undefined)
+    // Open the crop editor straight away: the moment you pick a photo is
+    // when you want to frame it.
+    setCropping({ source: picked, first: true })
   }
 
   const save = async () => {
@@ -103,6 +115,30 @@ export function ImageForm({
     }
   }
 
+  if (cropping)
+    return (
+      <ImageCropper
+        source={cropping.source}
+        aspect={isCover ? COVER_ASPECT : 1}
+        round={!isCover}
+        maxWidth={isCover ? 2000 : 800}
+        // Right after picking a file, closing the editor keeps the photo
+        // as it is, so the label says exactly that.
+        cancelLabel={cropping.first ? 'Use as is' : 'Cancel'}
+        onCancel={() => setCropping(null)}
+        onApply={(cropped) => {
+          // The crop is a new file: it's what gets uploaded on Save.
+          setOriginal((o) => o ?? cropping.source)
+          setFile(cropped)
+          setRemoved(false)
+          setCropping(null)
+        }}
+      />
+    )
+  // What "Crop" works on: the full original, else the photo that's already
+  // saved.
+  const cropSource = original ?? savedUrl
+
   return (
     <div className="flex flex-col gap-5">
       {isCover ? (
@@ -127,11 +163,18 @@ export function ImageForm({
           <ImageUp aria-hidden="true" />
           Upload photo
         </Button>
+        {cropSource && !removed && (
+          <Button variant="outline" onClick={() => setCropping({ source: cropSource, first: false })} disabled={saving}>
+            <Crop aria-hidden="true" />
+            Crop
+          </Button>
+        )}
         {(savedUrl || file) && !removed && (
           <Button
             variant="outline"
             onClick={() => {
               setFile(null)
+              setOriginal(null)
               setRemoved(savedUrl !== null)
             }}
             disabled={saving}
@@ -143,7 +186,7 @@ export function ImageForm({
       </div>
       <p className="-mt-3 text-xs text-muted-foreground">
         JPG, PNG, WebP or GIF, up to 5 MB.{' '}
-        {isCover ? 'Wide images work best (about 3:1).' : 'Square images work best.'}
+        Use Crop to frame it.
       </p>
 
       {isCover && (

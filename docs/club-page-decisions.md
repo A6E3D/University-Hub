@@ -127,6 +127,12 @@ How users get to the page: Clubs directory (`/clubs`) -> click a club card -> po
 | Like / save update instantly, then take the server's real state; flip back on error. | Feels immediate, and the count is still exact when several people like at once. |
 | **Liking launches a red heart that flies up off the button**, drifting and fading (random drift/tilt each time). Done with the Web Animations API (`element.animate`). | Abeed's request. No CSS keyframes added to the shared `index.css` and no animation package (team rule). Skipped when the user's system asks for reduced motion. |
 
+## Gallery row (2026-11-26)
+
+| Decision | Why |
+|---|---|
+| The gallery shows **4 photos with arrows / swipe** for the next 4, and **View all** switches to the whole grid (arrows hidden). Shared `PhotoRow` / `Carousel` components, also used on the profile. | Abeed's idea. Details and reasons in `docs/profile-decisions.md`, "Carousel". |
+
 ## Live events and hover (2026-11-25)
 
 | Decision | Why |
@@ -198,3 +204,16 @@ How users get to the page: Clubs directory (`/clubs`) -> click a club card -> po
 - `backend/src/backend/routers/clubs.py`, `services/clubs.py` - directory extensions and `/clubs/following`.
 - `backend/src/backend/seed/portfolio.py` - demo cover, logo, links and photos.
 - `backend/tests/test_club_page_api.py` - tests for all of the above.
+
+## Photo cropping (2026-11-26)
+
+Every photo can be cropped before it's saved: profile picture and cover, club logo and cover, and gallery photos (new and already uploaded). The editor is `portfolio/image-cropper.tsx` and the shapes are in `portfolio/crop-shapes.ts`.
+
+- **How you use it:** drag to reposition, zoom with the slider, the mouse wheel or +/-, and move with the arrow keys. A dark overlay shows the circle that pictures and logos get cut to, and rule-of-thirds guides help line things up.
+- **When it opens:** by itself right after you pick a file. "Use as is" skips cropping. A **Crop** button reopens it later, for a new upload or the photo that's already saved.
+- **Shapes:** square for pictures and logos, 3:1 for covers (shown at 2:1 to 4:1 depending on screen width, so 3:1 keeps the middle visible everywhere). Gallery photos can be Original, Square, 4:5 or 16:9.
+- **The crop is a real new file,** drawn with a `<canvas>`, so every page shows it the same way with nothing extra to store. No npm package was added (team rule). PNG and GIF become PNG so see-through logos stay see-through, everything else becomes JPEG, and a GIF loses its animation. Photos are never enlarged.
+- **Re-cropping starts from the whole original,** not from an earlier crop.
+- **Gallery photos keep their likes:** `PATCH /clubs/{id}/media/{mid}` now accepts `url`, only for a cropped version of the same photo, and (like adding a photo) only a file in the club's own storage folder, else 422. Swapping in a different picture is still delete + add. The old file is removed once the photo points at the crop.
+- **Limit:** a link to another website can only be cropped if that site allows it (CORS). If it doesn't, the editor says to download the image and upload the file instead. Our own Supabase storage allows it.
+
