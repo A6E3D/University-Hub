@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, String
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -49,3 +49,11 @@ class User(Base, TimestampMixin):
     year_of_study: Mapped[str | None] = mapped_column(String)
     interests: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     onboarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # Profile page (Abeed, 2026-11-25; Shabab agreed to the change). Both
+    # optional; added to existing databases by
+    # backend/sql/2026-11-25-abeed-user-profile.sql. Edited through
+    # PATCH /users/me/page (routers/profile.py), not the wizard. (No bio: the
+    # profile is private, so a bio would only ever be read by its author.)
+    avatar_url: Mapped[str | None] = mapped_column(Text)  # profile picture, https only
+    cover_url: Mapped[str | None] = mapped_column(Text)  # cover image, https only

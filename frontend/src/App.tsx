@@ -15,6 +15,7 @@ import { EventsPage } from '@/features/events/pages/events-page'
 import { ManageEventsPage } from '@/features/events/pages/manage-events-page'
 import { MyEventsPage } from '@/features/events/pages/my-events-page'
 import { NewEventPage } from '@/features/events/pages/new-event-page'
+import { ProfilePage } from '@/features/profile/pages/profile-page'
 import { CampusMapPage } from '@/features/map/pages/campus-map-page'
 import { IncidentsPage } from '@/features/incidents/pages/incidents-page'
 import { MyReportsPage } from '@/features/incidents/pages/my-reports-page'
@@ -53,6 +54,8 @@ function App() {
             <Route path="/events/:id/edit" element={<EditEventPage />} />
 
             {/* Clubs - Abeed; portfolio - Harris */}
+            {/* Abeed's profile page: the signed-in user's own profile only. */}
+            <Route path="/profile" element={<ProfilePage />} />
             <Route path="/clubs" element={<ClubsPage />} />
             <Route path="/clubs/new" element={<NewClubPage />} />
             <Route path="/clubs/requests" element={<MyClubRequestsPage />} />

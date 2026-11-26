@@ -488,6 +488,9 @@ async def update_club_media(
     await club_page.require_club_executive(db, profile, club_id)
     media = await _get_club_media(db, club_id, media_id)
     changes = body.model_dump(exclude_unset=True)
+    if "url" in changes:
+        # Cropped version of the same photo (see ClubMediaUpdate).
+        media.url = changes["url"]
     if "caption" in changes:
         media.caption = changes["caption"]
     if "event_id" in changes:

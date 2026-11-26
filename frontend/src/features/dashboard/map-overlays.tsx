@@ -1,5 +1,5 @@
 // Owner: Mir Shabab Hasnat. Floating controls over the dashboard map: the
-// filter chips (top left) and the legend (top right, wide screens only).
+// filter chips (top left) and the legend (bottom right, wide screens only).
 import { cn } from '@/lib/utils'
 import { FILTERS, type DashboardFilter } from './items'
 
@@ -55,9 +55,14 @@ const LEGEND = [
   { label: 'Selected', className: 'rounded-[3px] bg-brand-yellow' },
 ]
 
+// Bottom right, just left of Leaflet's zoom buttons (Abeed, 2026-11-26).
+// It used to sit top right, right under the account menu, so opening the
+// menu covered it. right-[56px] = the zoom column (10px margin + 34px
+// buttons) + a 12px gap; bottom-6 lines it up with the zoom buttons, above
+// the map attribution.
 export function MapLegend() {
   return (
-    <div className="absolute top-4 right-4 z-[1000] hidden overflow-hidden rounded-lg border-2 border-foreground bg-card text-sm shadow-hard xl:block">
+    <div className="absolute right-[56px] bottom-6 z-[1000] hidden overflow-hidden rounded-lg border-2 border-foreground bg-card text-sm shadow-hard xl:block">
       <div className="text-eyebrow border-b-2 border-foreground px-3 py-1.5">Legend</div>
       <div className="flex flex-col gap-1.5 px-3 py-2.5">
         {LEGEND.map((row) => (

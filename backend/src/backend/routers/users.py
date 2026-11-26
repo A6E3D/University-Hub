@@ -33,6 +33,8 @@ async def _to_out(db: AsyncSession, user: User) -> UserOut:
         interests=user.interests or [],
         onboarded_at=user.onboarded_at,
         created_at=user.created_at,
+        avatar_url=user.avatar_url,
+        cover_url=user.cover_url,
     )
 
 

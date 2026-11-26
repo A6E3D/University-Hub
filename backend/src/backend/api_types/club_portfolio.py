@@ -270,12 +270,26 @@ class ClubMediaCreate(BaseModel):
 
 
 class ClubMediaUpdate(BaseModel):
-    """Partial, like ClubPageUpdate. The photo URL itself is not editable:
-    replacing a photo is delete + add, which keeps likes/saves (later) tied
-    to the image people actually liked."""
+    """Partial, like ClubPageUpdate.
 
+    `url` (Abeed, 2026-11-26) is only for a CROP of the same photo: the editor
+    uploads the cropped version and points the photo at it, so its likes,
+    saves, caption and event tag all stay - it's still the picture people
+    liked. Swapping in a different picture is still delete + add (the UI
+    offers no "replace" button), so likes never end up on a new image."""
+
+    url: str | None = None
     caption: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] | None = None
     event_id: int | None = Field(default=None)
+
+    @field_validator("url")
+    @classmethod
+    def _url(cls, v: str | None) -> str:
+        # A photo can't be "un-set": only a real https link is accepted.
+        url = _https_url(v)
+        if url is None:
+            raise PydanticCustomError("https_url", "Enter a full https:// link")
+        return url
 
     @field_validator("caption")
     @classmethod

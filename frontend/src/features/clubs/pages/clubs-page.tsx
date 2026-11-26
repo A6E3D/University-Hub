@@ -245,7 +245,9 @@ export function ClubsPage() {
         // (Abeed). Larger cards than before so the cover image reads clearly.
         <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {visible.map((club) => (
-            <ClubCard key={club.id} club={club} onFollowChange={(result) => updateFollow(club.id, result)} />
+            <li key={club.id}>
+              <ClubCard club={club} onFollowChange={(result) => updateFollow(club.id, result)} />
+            </li>
           ))}
         </ul>
       )}
