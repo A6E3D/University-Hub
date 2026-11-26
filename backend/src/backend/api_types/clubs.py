@@ -78,3 +78,16 @@ class ClubSummaryOut(BaseModel):
     description: str
     member_count: int
     executive_count: int
+    # Club page redesign (additive): the directory card shows the cover
+    # (image, else chosen colour, else category colour) and logo, and a
+    # "Following" tag. follower_count excludes executives, unlike member_count.
+    logo_url: str | None = None
+    cover_url: str | None = None
+    cover_color: str | None = None
+    follower_count: int = 0
+    is_following: bool = False
+    # Directory redesign (additive): executives of a club see "You run this"
+    # instead of a Follow button on its card, and "Newest" sorting needs the
+    # club's creation time.
+    is_executive: bool = False
+    created_at: datetime | None = None

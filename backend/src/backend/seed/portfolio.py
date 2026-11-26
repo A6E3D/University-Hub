@@ -1,4 +1,4 @@
-"""Owner: Harris Massroor (see docs/team-plan.md §3.3).
+"""Owner: Muhammad Abeed Hassan since 2026-11-24 (originally Harris Massroor).
 
 Runs after the general club/event seed and provides the deterministic AT-3.6
 portfolio scenario. Re-running only updates the demo rows below.
@@ -11,8 +11,21 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models import Building, Club, ClubMember, Event, User
+from backend.models.club import ClubMedia
 
 CLUB_NAME = "Portfolio Demo Society"
+# Club page redesign demo images. picsum.photos with a fixed seed returns the
+# same image every time, so screenshots stay stable. Until real uploads land
+# (step 5) the page only stores URLs, so any https image works here.
+DEMO_COVER = "https://picsum.photos/seed/uhub-cover/1600/500"
+DEMO_LOGO = "https://picsum.photos/seed/uhub-logo/400/400"
+DEMO_PHOTOS = (
+    ("https://picsum.photos/seed/uhub-1/1200/900", "Opening night"),
+    ("https://picsum.photos/seed/uhub-2/1200/900", None),
+    ("https://picsum.photos/seed/uhub-3/1200/900", "Team photo"),
+    ("https://picsum.photos/seed/uhub-4/1200/900", None),
+    ("https://picsum.photos/seed/uhub-5/1200/900", "Thanks for coming!"),
+)
 EMPTY_CLUB_NAME = "Portfolio Empty State Club"
 PAST_EVENTS = (
     "Portfolio Planning Session",
@@ -62,7 +75,7 @@ async def seed(db: AsyncSession, admin: User | None) -> None:
         CLUB_NAME,
         "A seeded society used to demonstrate the complete club portfolio.",
     )
-    await _get_or_create_club(
+    empty_club = await _get_or_create_club(
         db,
         admin,
         EMPTY_CLUB_NAME,
@@ -113,3 +126,36 @@ async def seed(db: AsyncSession, admin: User | None) -> None:
             event.start_time = start
             event.end_time = start + timedelta(hours=2)
             event.status = "published"
+
+    # --- Club page redesign demo (step 1) ---
+    # The full club shows every section; the empty club shows the fallbacks
+    # (initials logo, chosen colour instead of a cover image, empty gallery).
+    club.logo_url = DEMO_LOGO
+    club.cover_url = DEMO_COVER
+    club.about = (
+        "We help students build a portfolio of real campus projects. "
+        "Drop by any event - no experience needed."
+    )
+    club.instagram_url = "https://www.instagram.com/usask"
+    club.facebook_url = "https://www.facebook.com/usask"
+    club.contact_email = "portfolio.demo@usask.ca"
+    empty_club.cover_color = "#7c5cff"
+
+    await db.flush()
+    # Only add photos once, so re-running the seed doesn't stack duplicates.
+    if await db.scalar(select(ClubMedia.id).where(ClubMedia.club_id == club.id).limit(1)) is None:
+        tagged = await db.scalar(
+            select(Event.id).where(Event.club_id == club.id, Event.title == PAST_EVENTS[0])
+        )
+        for order, (url, caption) in enumerate(DEMO_PHOTOS):
+            db.add(
+                ClubMedia(
+                    club_id=club.id,
+                    url=url,
+                    caption=caption,
+                    # First two photos belong to the most recent past event.
+                    event_id=tagged if order < 2 else None,
+                    sort_order=order,
+                    created_by=profiles[0].id,
+                )
+            )

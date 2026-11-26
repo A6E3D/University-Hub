@@ -224,23 +224,53 @@ Consumed by: Borhan's map (links to `/events/:id`), Abeed (links from the portfo
 | Method | Path | Who | Notes |
 |--------|------|-----|-------|
 | POST | `/clubs` | signed in | Club request `{name, description, category, executives: [{email, title}]}` (at least one executive; the requester is added as an executive automatically). Unknown emails give a 422 that names the email. Status `pending` |
-| GET | `/clubs?q=&category=` | signed in | Approved clubs: `{id, name, category, description, member_count, executive_count}[]` |
+| GET | `/clubs?q=&category=&following=` | signed in | Approved clubs → `ClubSummary[]` (below). `following=true` keeps only clubs the caller follows |
+| GET | `/clubs/following` | signed in | Clubs the caller follows → `ClubSummary[]` (directory's Following tab). Declared in `clubs.py` so it wins over `/clubs/{id}` |
 | GET | `/clubs/requests/mine` | signed in | The caller's requests with status and rejection reason |
 | GET | `/clubs/{id}` | signed in | **Harris** (`routers/club_portfolio.py`). **Portfolio** (below). 404 unless approved, or the caller is the requester or an admin |
-| POST | `/clubs/{id}/join` / DELETE `/clubs/{id}/join` | signed in | **Harris**, stretch (H3) |
+| POST | `/clubs/{id}/follow` / DELETE `/clubs/{id}/follow` | signed in | Follow / unfollow an approved club → `{is_following, follower_count}`. Idempotent (repeating returns the current state). 400 for the club's own executives. A follower is a `club_members` row with role `member` |
+| POST | `/clubs/{id}/join` / DELETE `/clubs/{id}/join` | signed in | **Harris**, stretch (H3). Legacy aliases of follow (same rows, `ClubMembership` response) until every branch uses `/follow` |
+| PATCH | `/clubs/{id}/page` | executive of this club | Partial `ClubPageUpdate` (below); a field left out is kept, `null`/`""` clears it. Returns the full `ClubPortfolio`. General admins get 403 |
+| GET | `/clubs/{id}/media?event_id=` | signed in | Gallery of an approved club, in gallery order → `ClubMedia[]`; `event_id` keeps photos tagged to that event |
+| POST | `/clubs/{id}/media` | executive of this club | `{url, caption?, event_id?}` → 201 `ClubMedia`. 409 past 30 photos per club; 422 if `event_id` isn't one of this club's events |
+| PATCH | `/clubs/{id}/media/{media_id}` | executive of this club | `{caption?, event_id?}` (partial; `null` clears) → `ClubMedia`. The URL can't be changed (delete and re-add) |
+| DELETE | `/clubs/{id}/media/{media_id}` | executive of this club | 204. Another club's photo id is a 404 |
+| POST / DELETE | `/clubs/{id}/media/{media_id}/like` | signed in | Like / unlike → `{media_id, like_count, liked_by_me, saved_by_me}`. Idempotent |
+| POST / DELETE | `/clubs/{id}/media/{media_id}/save` | signed in | Save / unsave (private to the caller), same response as like. Idempotent |
 | GET | `/admin/clubs?status=pending` | admin | Requests with executives |
 | POST | `/admin/clubs/{id}/approve` | admin | `approved`, `ratified_on = today`, `reviewed_by` |
 | POST | `/admin/clubs/{id}/reject` | admin | `{reason}` (required) |
 | GET | `/admin/users?q=` | admin | `{id, email, full_name, role, executive_of: string[]}[]` |
 
 ```ts
+ClubSummary   = { id, name, category, description, member_count, executive_count,
+                  logo_url: string|null, cover_url: string|null, cover_color: string|null,
+                  follower_count: number, is_following: boolean, is_executive: boolean,
+                  created_at: string|null }
+ClubEventRef  = { id, title, start_time,
+                  end_time: string|null, location_text: string|null,  // upcoming only
+                  status: 'published'|'cancelled', photo_count: number,
+                  image_url: string|null }   // first tagged gallery photo, else the event poster
+ClubMedia     = { id, url, caption: string|null, event_id: number|null, sort_order, created_at,
+                  like_count: number, liked_by_me: boolean, saved_by_me: boolean }
 ClubPortfolio = { id, name, description, category, status, ratified_on: string|null,
                   executives: {user_id, full_name, title: string|null}[],
-                  member_count: number,
-                  upcoming_events: {id, title, start_time}[],
-                  past_events:     {id, title, start_time}[] }   // newest first
+                  members, member_count: number, is_member: boolean,
+                  upcoming_events: ClubEventRef[],   // soonest first
+                  past_events:     ClubEventRef[],   // newest first
+                  logo_url, cover_url, cover_color, about, instagram_url, facebook_url: string|null,
+                  contact_email: string|null,        // null for non-executives when hidden
+                  contact_email_public: boolean,
+                  follower_count: number, is_following: boolean,
+                  can_edit: boolean,                 // executives of this approved club only
+                  gallery_preview: ClubMedia[],      // first 4
+                  photo_count: number }
+ClubPageUpdate = { description?, about?, logo_url?, cover_url?, cover_color?, instagram_url?,
+                   facebook_url?, contact_email?, contact_email_public? }
 ```
-`member_count` counts every `club_members` row (executives included). Events come from the `events` table (published only), read directly.
+`member_count` counts every `club_members` row (executives included); `follower_count` counts role `member` rows only. Events come from the `events` table, read directly: upcoming are `published` or `cancelled` (cancelled ones are shown crossed out), past are `published` only.
+
+`description` is required (1-200 chars) and can't be cleared; `about` is at most 2000; `cover_color` is `#rrggbb`; Instagram/Facebook accept `@handle`, `handle` or a profile link and are stored as one `https://www.instagram.com/<handle>` / `https://www.facebook.com/<handle>` link. Image URLs (`logo_url`, `cover_url`, media `url`) must be files in the club's own folder of the `club-media` Storage bucket, `{SUPABASE_URL}/storage/v1/object/public/club-media/clubs/<id>/…`: the browser uploads there first (`backend/sql/2026-11-24-abeed-club-media-storage.sql`), and any other link is a 422.
 
 All rows above are Abeed's (`routers/clubs.py`, `routers/admin_users.py`) except the ones marked **Harris**. `club_portfolio.py` declares `{id}` as an `int` and P0 registers it **after** `clubs.py`, so `/clubs/requests/mine` never collides with `/clubs/{id}`.
 

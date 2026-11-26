@@ -6,7 +6,7 @@ Owner: Muhammad Abeed Hassan (see docs/team-plan.md §3.3).
 from datetime import date, datetime, timezone
 
 from fastapi import HTTPException, status
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -106,8 +106,27 @@ async def create_club_request(db: AsyncSession, requester: User, body: ClubReque
 
 
 async def list_approved_clubs(
-    db: AsyncSession, q: str | None, category: str | None
+    db: AsyncSession,
+    q: str | None,
+    category: str | None,
+    viewer: User | None = None,
+    following_only: bool = False,
 ) -> list[ClubSummaryOut]:
+    """Directory cards. `viewer` fills `is_following`; `following_only`
+    backs the directory's Following tab and GET /clubs/following."""
+    # Correlated EXISTS rather than a second join, so the member/executive
+    # counts below are not multiplied by an extra joined row.
+    follows = (
+        exists()
+        .where(
+            ClubMember.club_id == Club.id,
+            ClubMember.user_id == viewer.id,
+            ClubMember.role == "member",
+        )
+        .correlate(Club)
+        if viewer is not None
+        else None
+    )
     query = (
         select(
             Club,
@@ -129,8 +148,23 @@ async def list_approved_clubs(
         )
     if category:
         query = query.where(Club.category == category)
+    if following_only:
+        if follows is None:
+            return []
+        query = query.where(follows)
 
     rows = (await db.execute(query)).all()
+    # The viewer's own memberships, split by role: one query for both the
+    # "Following" flag and the "executive" flag on every card.
+    followed: set[int] = set()
+    runs: set[int] = set()
+    if viewer is not None and rows:
+        for club_id, role in (
+            await db.execute(
+                select(ClubMember.club_id, ClubMember.role).where(ClubMember.user_id == viewer.id)
+            )
+        ).all():
+            (runs if role == "executive" else followed).add(club_id)
     return [
         ClubSummaryOut(
             id=club.id,
@@ -139,6 +173,13 @@ async def list_approved_clubs(
             description=club.description,
             member_count=members,
             executive_count=execs,
+            logo_url=club.logo_url,
+            cover_url=club.cover_url,
+            cover_color=club.cover_color,
+            follower_count=members - execs,
+            is_following=club.id in followed,
+            is_executive=club.id in runs,
+            created_at=club.created_at,
         )
         for club, members, execs in rows
     ]
