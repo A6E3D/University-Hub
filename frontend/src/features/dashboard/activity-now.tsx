@@ -1,6 +1,6 @@
-// Owner: Borhan Uddin. "Activity now": the mint twin of "Incident now".
+// Owner: Borhan Uddin. "Activity now": the lavender twin of "Incident now".
 // One tap, an "are you sure?", and an activity signal ("something's
-// happening here") is dropped at your location - no pin. It feeds the mint
+// happening here") is dropped at your location - no pin. It feeds the lavender
 // activity heat map and the per-building counts for 12 hours. The button
 // itself is the shared SignalNowButton (signal-now.tsx).
 import { ActivityIcon } from 'lucide-react'
@@ -11,9 +11,9 @@ const ACTIVITY: SignalNowConfig = {
   kind: 'activity',
   label: 'Activity now',
   icon: <ActivityIcon className="size-4" strokeWidth={3} aria-hidden />,
-  buttonClass: 'bg-brand-mint',
-  iconClass: 'text-brand-mint',
-  confirmClass: 'bg-brand-mint text-ink hover:bg-brand-mint/90',
+  buttonClass: 'bg-brand-lavender',
+  iconClass: 'text-brand-lavender',
+  confirmClass: 'bg-brand-lavender text-ink hover:bg-brand-lavender/90',
   locationBlocked: 'Location is blocked - allow it in your browser to share activity.',
   offCampus: "You're not on campus. Activity can only be shared from campus.",
   sent: (nearName) => `Activity shared${nearName ? ` near ${nearName}` : ''}`,

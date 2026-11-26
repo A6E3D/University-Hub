@@ -25,7 +25,7 @@ const icons = new Map<string, L.DivIcon>()
 function countBadge(counts: SignalCounts | undefined): string {
   if (!counts) return ''
   const parts = [
-    counts.activity > 0 && `<span class="rounded-full bg-brand-mint px-1.5">${counts.activity} active</span>`,
+    counts.activity > 0 && `<span class="rounded-full bg-brand-lavender px-1.5">${counts.activity} active</span>`,
     counts.incident > 0 &&
       `<span class="rounded-full bg-brand-orange px-1.5">${counts.incident} incident${counts.incident === 1 ? '' : 's'}</span>`,
   ].filter(Boolean)

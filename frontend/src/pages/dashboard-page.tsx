@@ -38,9 +38,9 @@ function MapBackgroundClick({ onClick }: { onClick: () => void }) {
   return null
 }
 
-/** "Activity now" signals get their own all-mint heat layer, so busy spots
+/** "Activity now" signals get their own all-lavender heat layer, so busy spots
  * never read as dangerous ones on the incident gradient. */
-const ACTIVITY_GRADIENT: HeatGradient = { 0.2: '--brand-mint', 1: '--brand-mint' }
+const ACTIVITY_GRADIENT: HeatGradient = { 0.2: '--brand-lavender', 1: '--brand-lavender' }
 
 const quickButton =
   'flex items-center gap-3 rounded-md border-2 border-ink px-5 py-3.5 font-display text-[22px] whitespace-nowrap text-ink uppercase shadow-[5px_5px_0_var(--ink)] active:translate-x-[3px] active:translate-y-[3px] active:shadow-[2px_2px_0_var(--ink)]'
