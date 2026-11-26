@@ -384,6 +384,9 @@ async def update_club_page(
         )
     if "contact_email_public" in changes and changes["contact_email_public"] is None:
         changes.pop("contact_email_public")
+    for field in ("logo_url", "cover_url"):
+        if field in changes:
+            club_page.require_club_storage_url(changes[field], club_id, field)
     for field, value in changes.items():
         setattr(club, field, value)
     await db.commit()
@@ -446,6 +449,7 @@ async def add_club_media(
     db: AsyncSession = Depends(get_db),
 ) -> ClubMediaOut:
     await club_page.require_club_executive(db, profile, club_id)
+    club_page.require_club_storage_url(body.url, club_id, "url")
     count, last_order = (
         await db.execute(
             select(func.count(ClubMedia.id), func.max(ClubMedia.sort_order)).where(

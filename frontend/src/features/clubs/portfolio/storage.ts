@@ -64,8 +64,9 @@ export async function uploadClubImage(clubId: number, folder: ImageFolder, file:
 }
 
 /** Deletes a file we uploaded, after its record is gone (photo deleted, logo
- * replaced). Best effort: links pasted from elsewhere are ignored, and a
- * failure only leaves an unused file behind, so it never blocks the user. */
+ * replaced). Best effort: URLs outside the bucket (seeded demo photos) are
+ * ignored, and a failure only leaves an unused file behind, so it never
+ * blocks the user. */
 export async function removeClubImage(url: string | null | undefined): Promise<void> {
   if (!url) return
   const prefix = supabase.storage.from(BUCKET).getPublicUrl('').data.publicUrl

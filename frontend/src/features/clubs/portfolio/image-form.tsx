@@ -1,12 +1,12 @@
 // Owner: Muhammad Abeed Hassan. The logo / cover photo editor, shown inside
-// the Edit page window. Upload from your computer is the main way; pasting a
-// link stays as a fallback (e.g. an image already online).
+// the Edit page window. Images are always uploaded to the club's storage
+// folder: the API refuses links to anywhere else (an outside host would see
+// the IP of everyone who opens the page).
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ImageUp, Link2, Trash2 } from 'lucide-react'
+import { ImageUp, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { FieldFooter } from '@/components/form-parts'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { errorMessage, fieldErrors } from '@/features/clubs/api'
 import { updateClubPage } from '@/features/clubs/portfolio/api'
@@ -35,17 +35,15 @@ export function ImageForm({
   const savedUrl = isCover ? club.cover_url : club.logo_url
   const fileInput = useRef<HTMLInputElement>(null)
 
-  // What the executive picked. Only one of file / link / removed is active at
-  // a time, so "what will be saved" is never ambiguous.
+  // What the executive picked. Only one of file / removed is active at a
+  // time, so "what will be saved" is never ambiguous.
   const [file, setFile] = useState<File | null>(null)
-  const [showLink, setShowLink] = useState(false)
-  const [link, setLink] = useState('')
   const [removed, setRemoved] = useState(false)
   const [colour, setColour] = useState(club.cover_color)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
 
-  const dirty = file !== null || link.trim() !== '' || removed || (isCover && colour !== club.cover_color)
+  const dirty = file !== null || removed || (isCover && colour !== club.cover_color)
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
 
   // A local preview of the chosen file (shown before anything is uploaded).
@@ -56,7 +54,7 @@ export function ImageForm({
     if (previewUrl) URL.revokeObjectURL(previewUrl)
   }, [previewUrl])
 
-  const draftUrl = removed ? null : file ? previewUrl : link.trim() || savedUrl
+  const draftUrl = removed ? null : file ? previewUrl : savedUrl
   const draft = isCover
     ? { ...club, cover_url: draftUrl, cover_color: colour }
     : { ...club, logo_url: draftUrl }
@@ -69,7 +67,6 @@ export function ImageForm({
       return
     }
     setFile(picked)
-    setLink('')
     setRemoved(false)
     setError(undefined)
   }
@@ -82,7 +79,6 @@ export function ImageForm({
       // leaves nothing behind in storage.
       let url: string | null | undefined
       if (file) url = await uploadClubImage(club.id, kind, file)
-      else if (link.trim()) url = link.trim()
       else if (removed) url = null
 
       const body: ClubPageUpdate = {}
@@ -131,16 +127,11 @@ export function ImageForm({
           <ImageUp aria-hidden="true" />
           Upload photo
         </Button>
-        <Button variant="outline" onClick={() => setShowLink((v) => !v)} disabled={saving} aria-expanded={showLink}>
-          <Link2 aria-hidden="true" />
-          Use a link
-        </Button>
-        {(savedUrl || file || link) && !removed && (
+        {(savedUrl || file) && !removed && (
           <Button
             variant="outline"
             onClick={() => {
               setFile(null)
-              setLink('')
               setRemoved(savedUrl !== null)
             }}
             disabled={saving}
@@ -154,25 +145,6 @@ export function ImageForm({
         JPG, PNG, WebP or GIF, up to 5 MB.{' '}
         {isCover ? 'Wide images work best (about 3:1).' : 'Square images work best.'}
       </p>
-
-      {showLink && (
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={`${kind}-link`}>Image link</Label>
-          <Input
-            id={`${kind}-link`}
-            type="url"
-            inputMode="url"
-            placeholder="https://…"
-            value={link}
-            onChange={(e) => {
-              setLink(e.target.value)
-              setFile(null)
-              setRemoved(false)
-              setError(undefined)
-            }}
-          />
-        </div>
-      )}
 
       {isCover && (
         <div className="flex flex-col gap-2">

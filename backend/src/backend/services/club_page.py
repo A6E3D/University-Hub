@@ -8,7 +8,44 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.db_helper import get_settings
 from backend.models import Club, ClubMember, User
+
+# Must match BUCKET in frontend/src/features/clubs/portfolio/storage.ts and the
+# bucket id in backend/sql/2026-11-24-abeed-club-media-storage.sql.
+CLUB_MEDIA_BUCKET = "club-media"
+
+
+def club_storage_prefix(club_id: int) -> str:
+    """Public URL prefix of this club's folder in the club-media bucket."""
+    base = get_settings().supabase_url.rstrip("/")
+    return f"{base}/storage/v1/object/public/{CLUB_MEDIA_BUCKET}/clubs/{club_id}/"
+
+
+def require_club_storage_url(url: str | None, club_id: int, field: str) -> None:
+    """422 unless `url` is a file in this club's own storage folder.
+
+    Logos, covers and gallery photos are always uploaded to our bucket first,
+    so any other link is refused: an image from an outside host would let
+    that host log the IP of everyone who opens the page, and a link into
+    another club's folder would show (and later delete) that club's file.
+    None means "clear the field" and is always allowed.
+    """
+    if url is None:
+        return
+    prefix = club_storage_prefix(club_id)
+    rest = url[len(prefix):] if url.startswith(prefix) else ""
+    if not rest or ".." in rest or "\\" in rest:
+        raise HTTPException(
+            status_code=422,
+            detail=[
+                {
+                    "loc": ["body", field],
+                    "msg": "Upload the image instead of linking to it",
+                    "type": "value_error",
+                }
+            ],
+        )
 
 
 def club_not_found(club_id: int) -> HTTPException:

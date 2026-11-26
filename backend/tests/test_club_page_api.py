@@ -23,10 +23,17 @@ from backend.backend_api import app  # noqa: E402
 from backend.db_helper import get_db  # noqa: E402
 from backend.models import Base, Club, ClubMember, Event, User, app_tables  # noqa: E402
 from backend.models.club import CLUB_MEDIA_LIMIT, ClubMedia  # noqa: E402
+from backend.services.club_page import club_storage_prefix  # noqa: E402
 
 pytestmark = pytest.mark.asyncio
 
-PHOTO = "https://images.example.com/photo.jpg"
+def storage_url(club_id: int, name: str = "photo.jpg", folder: str = "gallery") -> str:
+    """A public URL in the club's own folder of the club-media bucket, the only
+    image links the API accepts."""
+    return f"{club_storage_prefix(club_id)}{folder}/{name}"
+
+
+PHOTO = storage_url(1)
 
 
 def make_user(name: str, role: str = "user") -> User:
@@ -202,7 +209,7 @@ async def test_executive_can_edit_page_and_links_are_cleaned(env):
         json={
             "about": "We play chess.",
             "cover_color": "#AABBCC",
-            "logo_url": "https://img.example.com/logo.png",
+            "logo_url": storage_url(1, "logo.png", "logo"),
             "instagram_url": "@usask.chess",
             "facebook_url": "facebook.com/usaskchess/",
             "contact_email": "Chess@USask.ca",
@@ -229,6 +236,11 @@ async def test_patch_is_partial_and_blank_clears(env):
     assert r.json()["about"] is None
     assert r.json()["cover_color"] == "#000000"  # untouched
 
+    cover = storage_url(1, "c.png", "cover")
+    assert (await c.patch("/clubs/1/page", json={"cover_url": cover})).json()["cover_url"] == cover
+    # Clearing an image is always allowed (no storage URL to check).
+    assert (await c.patch("/clubs/1/page", json={"cover_url": None})).json()["cover_url"] is None
+
 
 @pytest.mark.parametrize("who", ["follower", "outsider", "admin", "other_exec"])
 async def test_edit_refused_for_non_executives(env, who):
@@ -245,6 +257,11 @@ async def test_edit_refused_for_non_executives(env, who):
         {"cover_color": "#GGGGGG"},
         {"logo_url": "http://img.example.com/a.png"},
         {"cover_url": "javascript:alert(1)"},
+        # Only files in this club's own storage folder are accepted.
+        {"logo_url": "https://img.example.com/logo.png"},
+        {"logo_url": storage_url(2, "logo.png", "logo")},
+        {"cover_url": storage_url(1, "../../2/cover/x.png", "cover")},
+        {"cover_url": club_storage_prefix(1)},
         {"instagram_url": "https://twitter.com/chess"},
         {"contact_email": "not-an-email"},
         {"about": "x" * 2001},
@@ -270,7 +287,7 @@ async def test_gallery_add_edit_delete_and_preview(env):
     env["as"](env["u"]["exec"])
     ids = []
     for i in range(7):
-        r = await c.post("/clubs/1/media", json={"url": f"{PHOTO}?{i}", "caption": f"c{i}", "event_id": 4 if i < 2 else None})
+        r = await c.post("/clubs/1/media", json={"url": storage_url(1, f"{i}.jpg"), "caption": f"c{i}", "event_id": 4 if i < 2 else None})
         assert r.status_code == 201, r.text
         ids.append(r.json()["id"])
 
@@ -303,12 +320,15 @@ async def test_gallery_rejects_bad_input(env):
     c = env["client"]
     env["as"](env["u"]["exec"])
     assert (await c.post("/clubs/1/media", json={"url": "http://x.com/a.jpg"})).status_code == 422
+    # Outside hosts and other clubs' folders are refused.
+    assert (await c.post("/clubs/1/media", json={"url": "https://x.com/a.jpg"})).status_code == 422
+    assert (await c.post("/clubs/1/media", json={"url": storage_url(2)})).status_code == 422
     assert (await c.post("/clubs/1/media", json={"url": PHOTO, "caption": "x" * 301})).status_code == 422
     # Event 9 belongs to another club.
     assert (await c.post("/clubs/1/media", json={"url": PHOTO, "event_id": 9})).status_code == 422
     # Another club's photo id is a 404 here, not an edit.
     env["as"](env["u"]["other_exec"])
-    other = (await c.post("/clubs/2/media", json={"url": PHOTO})).json()["id"]
+    other = (await c.post("/clubs/2/media", json={"url": storage_url(2)})).json()["id"]
     env["as"](env["u"]["exec"])
     assert (await c.delete(f"/clubs/1/media/{other}")).status_code == 404
 
@@ -400,7 +420,7 @@ async def test_like_and_save_are_idempotent_and_per_user(env):
 async def test_react_to_missing_or_other_clubs_photo_is_404(env):
     c, u = env["client"], env["u"]
     env["as"](u["other_exec"])
-    other = (await c.post("/clubs/2/media", json={"url": PHOTO})).json()["id"]
+    other = (await c.post("/clubs/2/media", json={"url": storage_url(2)})).json()["id"]
     env["as"](u["follower"])
     assert (await c.post(f"/clubs/1/media/{other}/like")).status_code == 404
     assert (await c.post("/clubs/1/media/9999/save")).status_code == 404
