@@ -4,6 +4,7 @@
 // locate-me button that flies the map to it.
 import L from 'leaflet'
 import { useEffect, useMemo, useRef } from 'react'
+import { Locate, LocateFixed } from 'lucide-react'
 import { Circle, Marker, useMap, useMapEvents } from 'react-leaflet'
 import { isOnCampus } from '@/lib/campus'
 import { cn } from '@/lib/utils'
@@ -49,7 +50,7 @@ export const FOLLOW_ZOOM = 17
 type FollowUserProps = {
   location: CurrentLocation
   following: boolean
-  /** Bumped by Re-center: fly back even if we never stopped following
+  /** Bumped by the locate button: fly back even if we never stopped following
    * (a scroll-zoom around the cursor can drift the map off you). */
   recenterKey: number
   /** The user dragged the map themselves - stop following. */
@@ -97,27 +98,44 @@ const TITLE: Record<CurrentLocation['status'], string> = {
 
 type RecenterButtonProps = { location: CurrentLocation; following: boolean; onRecenter: () => void }
 
-/** A plain ◎ while following; a "Re-center" pill once the user has moved away. */
+/**
+ * Locate-me button, Google Maps style (Abeed, 2026-11-26).
+ *
+ * Always the same 34px square: black (card + ink icon) while the map is NOT
+ * following you, blue while it is. Clicking flies to your location and starts
+ * following; dragging the map (or opening a pin) goes back to black.
+ *
+ * Why: the old version grew into a wide "Re-center" pill whenever you were
+ * not following, and the pill stretched left over the legend. A fixed square
+ * can never reach the legend (which starts 56px from the right edge).
+ *
+ * Blue because it is the colour people expect from "my location" buttons and
+ * no map pin uses it (pins are mint / pink / orange / lavender / yellow), so
+ * it can't be mistaken for an event or incident.
+ */
 export function RecenterButton({ location, following, onRecenter }: RecenterButtonProps) {
   const ready = location.position !== null && isOnCampus(location.position)
   const title = !ready && location.position ? "You're not on campus" : TITLE[location.status]
+  const active = following && ready
+  const Icon = active ? LocateFixed : Locate
   return (
     <button
       type="button"
       onClick={onRecenter}
       disabled={!ready}
-      aria-pressed={following}
+      aria-pressed={active}
       title={location.testing ? `${title} (testing: Place Riel)` : title}
       aria-label={title}
       // Sits just above Leaflet's bottom-right zoom control.
       className={cn(
-        'absolute right-[10px] bottom-[104px] z-[1000] flex h-[34px] items-center justify-center gap-1.5 rounded-md border-2 border-foreground text-lg shadow-hard',
-        following && ready ? 'w-[34px] bg-brand-magenta text-cream' : 'bg-card px-2.5',
-        ready ? 'hover:bg-brand-yellow hover:text-ink' : 'w-[34px] cursor-not-allowed text-muted-foreground',
+        'absolute right-[10px] bottom-[104px] z-[1000] flex size-[34px] items-center justify-center rounded-md border-2 border-foreground shadow-hard',
+        active ? 'bg-[#1a73e8] text-white' : 'bg-card text-foreground',
+        ready && !active && 'hover:bg-brand-yellow hover:text-ink',
+        !ready && 'cursor-not-allowed text-muted-foreground',
         location.status === 'locating' && 'animate-pulse',
       )}
     >
-      ◎{ready && !following && <span className="text-eyebrow text-[11px]">Re-center</span>}
+      <Icon className="size-5" aria-hidden="true" />
     </button>
   )
 }

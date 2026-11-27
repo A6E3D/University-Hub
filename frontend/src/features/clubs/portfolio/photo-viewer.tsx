@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { format, formatDistanceToNowStrict, parseISO } from 'date-fns'
 import { Bookmark, CalendarDays, ChevronLeft, ChevronRight, Heart, Pencil, Trash2, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import {
   AlertDialog,
@@ -196,7 +197,9 @@ export function PhotoViewer({
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const start = pointerStart.current
     pointerStart.current = null
-    if (!start || !(e.target instanceof HTMLImageElement)) return
+    // The club logo in the header is an <img> inside a link: ignore it here, or
+    // tapping it would also flip to the next photo.
+    if (!start || !(e.target instanceof HTMLImageElement) || e.target.closest('a')) return
     const dx = e.clientX - start.x
     if (Math.abs(dx) > SWIPE_PX) return go(dx < 0 ? 1 : -1)
     // Taps only on touch screens: with a mouse, clicking the photo shouldn't
@@ -301,7 +304,7 @@ export function PhotoViewer({
             }}
             onPointerUp={onPointerUp}
             // Mouse double-click likes; touch double-taps are handled in onPointerUp.
-            onDoubleClick={(e) => e.target instanceof HTMLImageElement && pointerIsMouse.current && likeAndBurst()}
+            onDoubleClick={(e) => e.target instanceof HTMLImageElement && !e.target.closest('a') && pointerIsMouse.current && likeAndBurst()}
           >
             {/* Photo fills the card (object-cover), like Tinder. */}
             <img
@@ -323,8 +326,19 @@ export function PhotoViewer({
                 </div>
               )}
               <div className="flex items-center gap-2.5 text-cream">
-                <ClubLogo club={owner} className="size-9 border-2 text-sm" />
-                <span className="min-w-0 truncate text-sm font-semibold">{owner.name}</span>
+                {/* Logo + name lead to the club's page (Abeed, 2026-11-26), like
+                    tapping a name on an Instagram story. onClose first, so the
+                    viewer is gone when the page opens; on the club's own page
+                    this just closes the viewer. */}
+                <Link
+                  to={`/clubs/${owner.id}`}
+                  onClick={onClose}
+                  aria-label={`${owner.name}: open club page`}
+                  className="flex min-w-0 items-center gap-2.5 rounded-md hover:underline focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  <ClubLogo club={owner} className="size-9 border-2 text-sm" />
+                  <span className="min-w-0 truncate text-sm font-semibold">{owner.name}</span>
+                </Link>
                 {/* Relative like Instagram ("5w ago"), exact date on hover. */}
                 <time dateTime={photo.created_at} title={format(posted, 'PPP')} className="shrink-0 text-xs text-cream/70">
                   {formatDistanceToNowStrict(posted)}
