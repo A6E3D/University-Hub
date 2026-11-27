@@ -26,7 +26,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     supabase.auth.getSession().then(async ({ data, error }) => {
-      console.log('[auth] getSession() ->', {
+      if (import.meta.env.DEV) console.log('[auth] getSession() ->', {
         hasSession: !!data.session,
         userId: data.session?.user.id,
         error,
@@ -38,7 +38,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (data.session) {
         const { error: userError } = await supabase.auth.getUser()
         if (userError && [401, 403, 404].includes(userError.status ?? 0)) {
-          console.log('[auth] stored session belongs to a deleted user - signing out', userError)
+          if (import.meta.env.DEV) console.log('[auth] stored session belongs to a deleted user - signing out', userError)
           await supabase.auth.signOut({ scope: 'local' })
           setSession(null)
           setLoading(false)
@@ -51,7 +51,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const { data: subscription } = supabase.auth.onAuthStateChange(
       (event, session) => {
-        console.log('[auth] onAuthStateChange ->', {
+        if (import.meta.env.DEV) console.log('[auth] onAuthStateChange ->', {
           event,
           hasSession: !!session,
           userId: session?.user.id,

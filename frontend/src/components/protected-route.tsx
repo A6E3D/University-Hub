@@ -5,14 +5,14 @@ import { useAuth } from '@/providers/auth-provider'
 export function ProtectedRoute() {
   const { session, loading } = useAuth()
 
-  console.log('[protected-route]', { loading, hasSession: !!session })
+  if (import.meta.env.DEV) console.log('[protected-route]', { loading, hasSession: !!session })
 
   if (loading) {
     return <FullPageMessage>Loading...</FullPageMessage>
   }
 
   if (!session) {
-    console.log('[protected-route] no session, redirecting to /sign-in')
+    if (import.meta.env.DEV) console.log('[protected-route] no session, redirecting to /sign-in')
     return <Navigate to="/sign-in" replace />
   }
 
