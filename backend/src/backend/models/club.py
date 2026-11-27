@@ -36,8 +36,11 @@ class Club(Base, TimestampMixin):
     description: Mapped[str] = mapped_column(String, nullable=False)
     category: Mapped[str] = mapped_column(String, nullable=False)
     status: Mapped[str] = mapped_column(String, nullable=False, server_default="pending")
-    requested_by: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    # SET NULL, not CASCADE: deleting the founder's account must not delete an
+    # approved club (and, through it, its members and events). NULL shows as
+    # "Former member". Existing databases: backend/sql/2026-11-27-shabab-club-requester-set-null.sql.
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
     reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")

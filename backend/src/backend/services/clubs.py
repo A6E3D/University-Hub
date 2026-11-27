@@ -192,7 +192,7 @@ async def to_request_out(db: AsyncSession, clubs: list[Club]) -> list[ClubReques
     club_ids = [c.id for c in clubs]
     # Requesters and reviewers come from one query on `users`, so adding the
     # reviewer to the response didn't add a database round trip.
-    user_ids = {c.requested_by for c in clubs} | {c.reviewed_by for c in clubs if c.reviewed_by}
+    user_ids = {c.requested_by for c in clubs if c.requested_by} | {c.reviewed_by for c in clubs if c.reviewed_by}
 
     requesters = {
         u.id: u for u in (await db.scalars(select(User).where(User.id.in_(user_ids)))).all()
@@ -215,7 +215,7 @@ async def to_request_out(db: AsyncSession, clubs: list[Club]) -> list[ClubReques
 
     out: list[ClubRequestOut] = []
     for c in clubs:
-        r = requesters[c.requested_by]
+        r = requesters.get(c.requested_by)
         out.append(
             ClubRequestOut(
                 id=c.id,
@@ -224,7 +224,8 @@ async def to_request_out(db: AsyncSession, clubs: list[Club]) -> list[ClubReques
                 description=c.description,
                 status=c.status,
                 rejection_reason=c.rejection_reason,
-                requested_by=UserRef(id=r.id, full_name=r.full_name, email=r.email),
+                # The requester's profile can be gone (FK is SET NULL).
+                requested_by=UserRef(id=r.id, full_name=r.full_name, email=r.email) if r else None,
                 executives=execs.get(c.id, []),
                 created_at=c.created_at,
                 # The reviewer's profile row can be gone (FK is SET NULL), so

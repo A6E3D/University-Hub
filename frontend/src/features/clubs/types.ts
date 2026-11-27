@@ -52,7 +52,8 @@ export type ClubRequest = {
   description: string
   status: ClubStatus
   rejection_reason: string | null
-  requested_by: { id: string; full_name: string; email: string }
+  /** Null once the requester's account is deleted; show "Former member". */
+  requested_by: { id: string; full_name: string; email: string } | null
   executives: { user_id: string; full_name: string; email: string; title: string | null }[]
   created_at: string
   /** Who decided and when. Both null while the request is pending. */

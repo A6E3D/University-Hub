@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import delete, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
@@ -327,3 +328,21 @@ async def test_it_a8_directory_hides_pending_clubs_and_combines_filters(env):
     names = [x["name"] for x in (await c.get("/clubs?category=Social&q=chess")).json()]
     assert names == ["Chess Club"]  # approved match only; the pending one is hidden
     assert (await c.get("/clubs?category=Arts&q=chess")).json() == []  # both filters must match (AND)
+
+
+async def test_l1_deleting_the_founder_keeps_an_approved_club(env):
+    """Inspection finding L1: clubs.requested_by was ON DELETE CASCADE, so
+    deleting the founder's account deleted the approved club with it. It is
+    now SET NULL and the request shows no requester ("Former member")."""
+    c, u = env["client"], env["users"]
+    async for s in app.dependency_overrides[get_db]():
+        # SQLite only enforces foreign keys (and their ON DELETE actions) when asked.
+        await s.execute(text("PRAGMA foreign_keys=ON"))
+        await s.execute(delete(User).where(User.id == u["clubby"].id))
+        await s.commit()
+
+    env["as"](u["admin"])
+    approved = (await c.get("/admin/clubs?status=approved")).json()
+    chess = next(x for x in approved if x["id"] == 100)
+    assert chess["name"] == "Chess Club" and chess["requested_by"] is None
+    assert "Chess Club" in [x["name"] for x in (await c.get("/clubs")).json()]
