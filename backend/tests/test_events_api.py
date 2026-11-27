@@ -338,6 +338,33 @@ async def test_student_event_cannot_be_managed_by_club_tools(env):
 
 
 @pytest.mark.asyncio
+async def test_admin_can_moderate_a_student_event(env):
+    """A student-posted event has no club, so no executive manages it. A
+    general admin must still be able to take an inappropriate one down
+    (cancel), and put it back (publish), but not edit it."""
+    c = env["client"]
+    event_id = (await c.post("/events/student", json=student_body())).json()["id"]
+    admin = make_user("Ada")
+    admin.role = "admin"
+    async for s in app.dependency_overrides[get_db]():
+        s.add(admin)
+        await s.commit()
+    env["as"](admin)
+
+    assert (await c.get(f"/events/{event_id}")).json()["can_manage"] is True
+    cancelled = await c.post(f"/events/{event_id}/cancel")
+    assert cancelled.status_code == 200 and cancelled.json()["status"] == "cancelled"
+    assert event_id not in [e["id"] for e in (await c.get("/events")).json()]
+    assert (await c.post(f"/events/{event_id}/publish")).json()["status"] == "published"
+    edit = await c.put(f"/events/{event_id}", json={
+        "club_id": CLUB_A, "title": "Taken over", "description": "d",
+        "start_time": datetime.now(UTC).isoformat(),
+        "end_time": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+        "cost": 0, "free_food": False, "location_text": "x"})
+    assert edit.status_code == 409
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "over, field",
     [
