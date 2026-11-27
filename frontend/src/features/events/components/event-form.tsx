@@ -5,12 +5,12 @@
 // never drift apart. It is reference screen 04 "New event form" in
 // docs/team-plan.md section 6: one big card, an auto-fit field grid and a
 // coloured footer strip holding the status message + the submit buttons.
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
 import { toast } from 'sonner'
 import axios from 'axios'
-import { ShuffleIcon } from 'lucide-react'
+import { Crop, ImageUp, ShuffleIcon, Trash2 } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,12 +23,20 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { ImageCropper } from '@/features/clubs/portfolio/image-cropper'
+import {
+  ACCEPTED_IMAGE_TYPES,
+  checkImageFile,
+  removeEventImage,
+  uploadClubImage,
+} from '@/features/clubs/portfolio/storage'
 import { createEvent, publishEvent, updateEvent, type EventWriteBody } from '@/features/events/api'
 import { EventPoster } from '@/features/events/components/event-poster'
 import { apiErrorMessage, formatCost, formatEventWhen } from '@/features/events/format'
@@ -52,8 +60,10 @@ type Values = {
   isFree: boolean
   cost: string
   posterUrl: string
-  /** 'auto' = generated stock photo, 'url' = the organizer's own link. */
-  posterMode: 'auto' | 'url'
+  /** 'auto' = generated stock photo, 'url' = the organizer's own link,
+   * 'upload' = a file from their computer (held in component state, not here:
+   * Values only holds strings). */
+  posterMode: 'auto' | 'url' | 'upload'
   /** Bumped by the Shuffle button to get a different auto image. */
   posterSalt: number
   freeFood: boolean
@@ -91,6 +101,10 @@ const DURATION_PRESETS: [number, string][] = [
 ]
 
 const errorRing = 'border-destructive ring-3 ring-destructive/20'
+// Event photos are shown 16:9 (the stock photo is 800x450), so uploads are
+// cropped to the same shape. 1600px wide is plenty for a card and the page.
+const POSTER_ASPECT = 16 / 9
+const POSTER_MAX_WIDTH = 1600
 const LOCAL_INPUT_FORMAT = "yyyy-MM-dd'T'HH:mm"
 
 /** Stock photo for an event with no poster of its own.
@@ -298,9 +312,33 @@ export function EventForm({
   const [errors, setErrors] = useState<Errors>({})
   const [submitting, setSubmitting] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  // Photo from a file (Abeed, 2026-11-26). Decisions:
+  // - The file is uploaded on Save, not when picked, so cancelling the form
+  //   leaves nothing behind in storage (same rule as the club logo/cover).
+  // - It goes to the HOSTING club's folder (clubs/<id>/event/): the storage
+  //   policy only lets that club's executives write there, which matches who
+  //   may create the event. No new SQL needed.
+  // - `posterOriginal` is the photo before cropping, so Crop always starts
+  //   from the whole picture instead of cropping a crop.
+  // - `uploaded` remembers a finished upload: if saving the event then fails
+  //   (e.g. a missing field) and the organizer retries, the same file isn't
+  //   uploaded twice.
+  const posterInput = useRef<HTMLInputElement>(null)
+  const [posterFile, setPosterFile] = useState<File | null>(null)
+  const [posterOriginal, setPosterOriginal] = useState<File | null>(null)
+  const [cropping, setCropping] = useState<{ source: File; first: boolean } | null>(null)
+  const uploaded = useRef<{ file: File; clubId: number; url: string } | null>(null)
+  // Local preview of the chosen file; released when replaced or the form closes.
+  const posterPreview = useMemo(() => (posterFile ? URL.createObjectURL(posterFile) : null), [posterFile])
+  useEffect(
+    () => () => {
+      if (posterPreview) URL.revokeObjectURL(posterPreview)
+    },
+    [posterPreview],
+  )
   // Snapshot of the starting values, to tell whether the organizer typed anything.
   const [initialJson] = useState(() => JSON.stringify(values))
-  const dirty = JSON.stringify(values) !== initialJson
+  const dirty = JSON.stringify(values) !== initialJson || posterFile !== null
   // Set right before we navigate away after a successful save, so the
   // "leave site?" prompt below doesn't fire on our own redirect.
   const leavingRef = useRef(false)
@@ -379,10 +417,14 @@ export function EventForm({
   const clubName = clubItems[values.clubId] ?? ''
   const autoPoster = autoPosterUrl(clubName, values.title.trim(), values.posterSalt)
   // What is saved AND what the preview shows: one source, so they can't differ.
+  // In upload mode the preview is the local file; save() swaps in the uploaded
+  // URL, because a blob: address means nothing to anyone else.
   const posterUrl =
     values.posterMode === 'auto'
       ? autoPoster
-      : /^https?:\/\//.test(values.posterUrl.trim())
+      : values.posterMode === 'upload'
+        ? posterPreview
+        : /^https?:\/\//.test(values.posterUrl.trim())
         ? values.posterUrl.trim()
         : null
 
@@ -404,10 +446,31 @@ export function EventForm({
       : locationText || building?.name || ''
   const previewCost = values.isFree ? 0 : Number(values.cost) || 0
 
+  const pickPoster = (picked: File | undefined) => {
+    if (!picked) return
+    const problem = checkImageFile(picked)
+    if (problem) {
+      setErrors((prev) => ({ ...prev, poster_url: problem }))
+      return
+    }
+    setErrors((prev) => {
+      const next = { ...prev }
+      delete next.poster_url
+      return next
+    })
+    setPosterFile(picked)
+    setPosterOriginal(picked)
+    // Open the crop editor straight away: picking a photo is when you frame it.
+    setCropping({ source: picked, first: true })
+  }
+
   /** Save the event; when `publish` is true also publish it straight away. */
   const save = async (publish: boolean) => {
     if (submitting) return
     const found = validate(values, event)
+    if (values.posterMode === 'upload' && !posterFile) {
+      found.poster_url = 'Choose a photo, or switch to Auto image or My own URL.'
+    }
     setErrors(found)
     if (Object.keys(found).length > 0) {
       toast.error('Fix the highlighted fields and try again')
@@ -425,7 +488,8 @@ export function EventForm({
         event && values.start === toLocalInput(event.start_time) ? event.start_time : fromLocalInput(values.start),
       end_time: event && values.end === toLocalInput(event.end_time) ? event.end_time : fromLocalInput(values.end),
       cost: values.isFree ? 0 : Number(values.cost),
-      poster_url: posterUrl,
+      // Upload mode: filled in right after the upload below.
+      poster_url: values.posterMode === 'upload' ? null : posterUrl,
       free_food: values.freeFood,
       what_to_bring: values.whatToBring.trim() || null,
       location_text: values.locationText.trim(),
@@ -434,7 +498,27 @@ export function EventForm({
 
     setSubmitting(true)
     try {
+      if (values.posterMode === 'upload' && posterFile) {
+        try {
+          const clubId = Number(values.clubId)
+          const done = uploaded.current
+          if (done && done.file === posterFile && done.clubId === clubId) {
+            body.poster_url = done.url
+          } else {
+            body.poster_url = await uploadClubImage(clubId, 'event', posterFile)
+            uploaded.current = { file: posterFile, clubId, url: body.poster_url }
+          }
+        } catch (err) {
+          // Nothing was saved yet, so say so and let them try again.
+          const message = err instanceof Error ? err.message : "Couldn't upload the photo."
+          setErrors({ poster_url: message })
+          toast.error(message)
+          return
+        }
+      }
       const saved = editing ? await updateEvent(event.id, body) : await createEvent(body)
+      // The old uploaded photo is only deleted once the event no longer uses it.
+      if (editing && event.poster_url && event.poster_url !== body.poster_url) void removeEventImage(event.poster_url)
 
       if (publish && saved.status !== 'published') {
         try {
@@ -734,6 +818,7 @@ export function EventForm({
               }}
             >
               <ToggleGroupItem value="auto">Auto image</ToggleGroupItem>
+              <ToggleGroupItem value="upload">Upload photo</ToggleGroupItem>
               <ToggleGroupItem value="url">My own URL</ToggleGroupItem>
             </ToggleGroup>
             {values.posterMode === 'auto' && (
@@ -763,9 +848,57 @@ export function EventForm({
               <FieldError id="event-poster-error" message={errors.poster_url} />
             </>
           )}
+          {values.posterMode === 'upload' && (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={posterInput}
+                  type="file"
+                  accept={ACCEPTED_IMAGE_TYPES}
+                  className="hidden"
+                  onChange={(e) => {
+                    pickPoster(e.target.files?.[0])
+                    // Reset so picking the same file again still fires onChange.
+                    e.target.value = ''
+                  }}
+                />
+                <Button type="button" variant="secondary" size="sm" onClick={() => posterInput.current?.click()}>
+                  <ImageUp aria-hidden="true" /> {posterFile ? 'Choose another' : 'Choose photo'}
+                </Button>
+                {posterFile && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setCropping({ source: posterOriginal ?? posterFile, first: false })}
+                    >
+                      <Crop aria-hidden="true" /> Crop
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setPosterFile(null)
+                        setPosterOriginal(null)
+                      }}
+                    >
+                      <Trash2 aria-hidden="true" /> Remove
+                    </Button>
+                    <span className="min-w-0 truncate text-sm text-muted-foreground">{posterFile.name}</span>
+                  </>
+                )}
+              </div>
+              <FieldError id="event-poster-error" message={errors.poster_url} />
+              <p className="text-sm text-muted-foreground">
+                JPG, PNG, WebP or GIF, up to 5 MB. It's uploaded when you save the event.
+              </p>
+            </>
+          )}
           {values.posterMode === 'auto' && (
             <p className="text-sm text-muted-foreground">
-              A stock photo picked from the club and title. Shuffle for another, or use your own link.
+              A stock photo picked from the club and title. Shuffle for another, upload your own, or use a link.
             </p>
           )}
         </div>
@@ -801,6 +934,30 @@ export function EventForm({
         </div>
       </div>
     </form>
+
+    <Dialog open={cropping !== null} onOpenChange={(open) => !open && setCropping(null)}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="text-display text-3xl">Crop event photo</DialogTitle>
+          <DialogDescription>Drag to reposition, zoom to fit. Events show their photo wide (16:9).</DialogDescription>
+        </DialogHeader>
+        {cropping && (
+          <ImageCropper
+            source={cropping.source}
+            aspect={POSTER_ASPECT}
+            maxWidth={POSTER_MAX_WIDTH}
+            // Right after picking, closing keeps the photo as it is.
+            cancelLabel={cropping.first ? 'Use as is' : 'Cancel'}
+            onCancel={() => setCropping(null)}
+            onApply={(cropped) => {
+              // The crop is a new file: it's what gets uploaded on Save.
+              setPosterFile(cropped)
+              setCropping(null)
+            }}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
 
     <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
       <AlertDialogContent>

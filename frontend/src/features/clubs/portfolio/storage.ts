@@ -30,7 +30,7 @@ const TYPES: Record<string, string> = {
 /** For the file picker's `accept`, so the dialog only offers images we take. */
 export const ACCEPTED_IMAGE_TYPES = Object.keys(TYPES).join(',')
 
-export type ImageFolder = 'logo' | 'cover' | 'gallery'
+export type ImageFolder = 'logo' | 'cover' | 'gallery' | 'event'
 
 /** A message to show if the file can't be uploaded, otherwise null. */
 export function checkImageFile(file: File): string | null {
@@ -85,5 +85,19 @@ export async function removeClubImage(url: string | null | undefined): Promise<v
   const prefix = supabase.storage.from(BUCKET).getPublicUrl('').data.publicUrl
   if (!url.startsWith(prefix)) return
   const path = decodeURIComponent(url.slice(prefix.length).replace(/^\/+/, ''))
+  await supabase.storage.from(BUCKET).remove([path]).catch(() => undefined)
+}
+
+/** Deletes an event's own uploaded photo (clubs/<id>/event/...) once the event
+ * no longer points at it. Deliberately stricter than removeClubImage: an
+ * organizer may paste ANY link as "My own URL", including a club gallery
+ * photo, and replacing that link must never delete the gallery photo. Only
+ * files in the event/ folder are ours to remove here. */
+export async function removeEventImage(url: string | null | undefined): Promise<void> {
+  if (!url) return
+  const prefix = supabase.storage.from(BUCKET).getPublicUrl('').data.publicUrl
+  if (!url.startsWith(prefix)) return
+  const path = decodeURIComponent(url.slice(prefix.length).replace(/^\/+/, ''))
+  if (!/^clubs\/\d+\/event\//.test(path)) return
   await supabase.storage.from(BUCKET).remove([path]).catch(() => undefined)
 }

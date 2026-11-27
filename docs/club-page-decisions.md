@@ -217,3 +217,17 @@ Every photo can be cropped before it's saved: profile picture and cover, club lo
 - **Gallery photos keep their likes:** `PATCH /clubs/{id}/media/{mid}` now accepts `url`, only for a cropped version of the same photo, and (like adding a photo) only a file in the club's own storage folder, else 422. Swapping in a different picture is still delete + add. The old file is removed once the photo points at the crop.
 - **Limit:** a link to another website can only be cropped if that site allows it (CORS). If it doesn't, the editor says to download the image and upload the file instead. Our own Supabase storage allows it.
 
+
+## Review fixes, 2026-11-26 (photo viewer link, event photo upload, locate button)
+
+| Decision | Why |
+| --- | --- |
+| In the photo viewer, the club logo + name are one link to `/clubs/<id>` and close the viewer | Like tapping a name on an Instagram story. One link (not two) so keyboard users get one stop; works on the profile page, where photos come from many clubs. |
+| Taps and double-clicks on that link are ignored by the viewer's photo gestures | The logo is an `<img>`; without this, tapping it on a phone would also flip to the next photo. |
+| Event form: new "Upload photo" option next to Auto image and My own URL | Organizers asked for photos from their own computer. |
+| The file is uploaded when the event is saved, not when picked | Cancelling the form leaves nothing in storage (same rule as the club logo and cover). |
+| Event photos go to `clubs/<hosting club id>/event/` in the existing `club-media` bucket | The storage policy already lets only that club's executives write under `clubs/<id>/`, which is the same group that may create its events. No new SQL, backend or package. |
+| Picked photos open the cropper at 16:9 (max 1600 px wide) first; "Use as is" skips it | Events show their photo wide, and it is the same flow as every other upload. |
+| A finished upload is remembered, so retrying a failed save does not upload twice | Otherwise a missing field would leave an orphan file in storage for each retry. |
+| Replacing an event's uploaded photo deletes the old file, but only inside `clubs/<id>/event/` (`removeEventImage`) | "My own URL" accepts any link, including a gallery photo; replacing that link must never delete the gallery photo. |
+| Map locate button (Shabab's `my-location.tsx`): fixed 34 px icon, black normally, blue while following | Google Maps style, as asked. The old "Re-center" pill grew wider when not following and covered the legend. Blue because no map pin uses it. |
