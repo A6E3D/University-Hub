@@ -6,11 +6,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-Severity = Literal["low", "medium", "high"]
+from backend.campus import lat_on_campus, lng_on_campus
 
-# Same box the frontend bounds the map to (frontend/src/lib/campus.ts).
-CAMPUS_LAT, CAMPUS_LNG = 52.1324, -106.634
-CAMPUS_RADIUS_DEG = 0.02
+Severity = Literal["low", "medium", "high"]
 
 # Tolerate small client/server clock differences on "not in the future".
 CLOCK_SKEW = timedelta(minutes=5)
@@ -65,14 +63,14 @@ class IncidentCreate(BaseModel):
     @field_validator("latitude")
     @classmethod
     def latitude_on_campus(cls, value: float) -> float:
-        if abs(value - CAMPUS_LAT) > CAMPUS_RADIUS_DEG:
+        if not lat_on_campus(value):
             raise ValueError("Location must be on campus")
         return value
 
     @field_validator("longitude")
     @classmethod
     def longitude_on_campus(cls, value: float) -> float:
-        if abs(value - CAMPUS_LNG) > CAMPUS_RADIUS_DEG:
+        if not lng_on_campus(value):
             raise ValueError("Location must be on campus")
         return value
 

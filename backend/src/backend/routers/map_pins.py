@@ -7,19 +7,19 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api_types.map_pins import ClubRefOut, EventLocationPatch, PlaceableEventOut
+from backend.campus import on_campus
 from backend.db_helper import get_db
 from backend.deps import ensure_can_manage_club, get_current_profile, get_managed_club_ids
 from backend.models import Building, Club, Event, User
 
+def _field_error(field: str, message: str) -> HTTPException:
+    return HTTPException(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail=[{"loc": ["body", field], "msg": message, "type": "value_error"}],
+    )
+
+
 router = APIRouter(prefix="/map", tags=["map pins"], dependencies=[Depends(get_current_profile)])
-
-# Same bounds as the frontend's CAMPUS_BOUNDS (lib/campus.ts): ±0.02° around the campus centre.
-_CENTER_LAT, _CENTER_LNG, _PAD = 52.1324, -106.634, 0.02
-
-
-def _inside_campus(lat: float, lng: float) -> bool:
-    return abs(lat - _CENTER_LAT) <= _PAD and abs(lng - _CENTER_LNG) <= _PAD
-
 
 @router.get("/events/placeable", response_model=list[PlaceableEventOut])
 async def placeable_events(
@@ -80,10 +80,12 @@ async def set_event_location(
     if event.status == "cancelled" or ends <= datetime.now(timezone.utc):
         raise HTTPException(status.HTTP_409_CONFLICT, "This event is cancelled or has ended")
 
-    if not _inside_campus(body.latitude, body.longitude):
-        raise HTTPException(422, "That location is outside campus")
+    # Field-shaped like FastAPI's own 422s (inspection L5), so a form can
+    # attach the message to the right field.
+    if not on_campus(body.latitude, body.longitude):
+        raise _field_error("latitude", "That location is outside campus")
     if body.building_id is not None and await db.get(Building, body.building_id) is None:
-        raise HTTPException(422, "Unknown building")
+        raise _field_error("building_id", "Unknown building")
 
     event.latitude = body.latitude
     event.longitude = body.longitude

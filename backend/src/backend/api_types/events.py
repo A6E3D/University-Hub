@@ -10,6 +10,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
+from backend.campus import lat_on_campus, lng_on_campus
+
 EventStatus = Literal["draft", "published", "cancelled"]
 
 RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -102,8 +104,6 @@ class EventWrite(BaseModel):
         return value
 
 
-# Same box as the frontend's CAMPUS_BOUNDS and the pin / incident checks.
-CAMPUS_LAT, CAMPUS_LNG, CAMPUS_PAD = 52.1324, -106.634, 0.02
 
 
 class StudentEventWrite(BaseModel):
@@ -143,13 +143,13 @@ class StudentEventWrite(BaseModel):
     @field_validator("latitude")
     @classmethod
     def _lat_on_campus(cls, value: float) -> float:
-        if abs(value - CAMPUS_LAT) > CAMPUS_PAD:
+        if not lat_on_campus(value):
             raise ValueError("Pick a spot on campus")
         return value
 
     @field_validator("longitude")
     @classmethod
     def _lng_on_campus(cls, value: float) -> float:
-        if abs(value - CAMPUS_LNG) > CAMPUS_PAD:
+        if not lng_on_campus(value):
             raise ValueError("Pick a spot on campus")
         return value

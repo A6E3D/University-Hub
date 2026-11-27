@@ -394,3 +394,17 @@ async def test_l4_names_differing_only_in_case_cannot_both_be_saved(env):
                    requested_by=env["users"]["student"].id))
         with pytest.raises(IntegrityError):
             await s.commit()
+
+
+async def test_l5_pin_errors_name_the_field(env):
+    """Inspection finding L5: the pin endpoint's 422s are field-shaped like the
+    rest of the API, so the form can attach them to the right field."""
+    c = env["client"]
+    env["as"](env["users"]["clubby"])
+    off = await c.patch("/map/events/1/location", json={"latitude": 40.0, "longitude": -106.63})
+    assert off.status_code == 422
+    assert off.json()["detail"][0]["loc"] == ["body", "latitude"]
+    assert off.json()["detail"][0]["msg"] == "That location is outside campus"
+    unknown = await c.patch("/map/events/1/location",
+                            json={"latitude": 52.13, "longitude": -106.63, "building_id": 999})
+    assert unknown.json()["detail"][0]["loc"] == ["body", "building_id"]
