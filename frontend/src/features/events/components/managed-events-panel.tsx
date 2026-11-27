@@ -92,7 +92,7 @@ export function ManagedEventsPanel() {
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <Button render={<Link to="/events/new" />}>
+        <Button render={<Link to="/events/new/club" />}>
           New event <span className="text-lg leading-none">↗</span>
         </Button>
       </div>
@@ -112,7 +112,7 @@ export function ManagedEventsPanel() {
         <div className="flex min-h-56 flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-foreground bg-card p-6 text-center">
           {/* Exact copy from the plan (B4). */}
           <p className="text-eyebrow text-[13px]">You haven't created any events yet</p>
-          <Button render={<Link to="/events/new" />}>
+          <Button render={<Link to="/events/new/club" />}>
             Create your first event <span className="text-lg leading-none">↗</span>
           </Button>
         </div>
@@ -145,7 +145,7 @@ export function ManagedEventsPanel() {
                     <span className="max-w-[260px] truncate font-semibold text-link">{event.title}</span>
                   </Link>
                 </TableCell>
-                <TableCell>{event.club.name}</TableCell>
+                <TableCell>{event.club?.name ?? 'Student event'}</TableCell>
                 <TableCell className="whitespace-normal">
                   <span className="whitespace-nowrap">{formatEventDay(event.start_time)} ·</span>{' '}
                   <span className="whitespace-nowrap">{formatEventTime(event.start_time, event.end_time)}</span>

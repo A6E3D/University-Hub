@@ -36,7 +36,7 @@ function rowFor(item: DashboardItem, selected: boolean): Row {
     const today = format(parseISO(e.start_time), 'yyyy-MM-dd') === format(new Date(), 'yyyy-MM-dd')
     return {
       title: e.title,
-      sub: e.club.name,
+      sub: e.club?.name ?? 'Posted by a student',
       buildingName: e.building_name,
       location: e.location_text,
       badge: live

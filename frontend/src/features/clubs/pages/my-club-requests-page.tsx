@@ -40,7 +40,7 @@ function RequestCard({ request }: { request: ClubRequest }) {
             {/* Decision: this is where a club's executives start. The club id
                 rides in the URL so the event form opens with THIS club
                 already chosen (see new-event-page.tsx). */}
-            <Link to={`/events/new?club=${request.id}`} className={buttonVariants()}>
+            <Link to={`/events/new/club?club=${request.id}`} className={buttonVariants()}>
               Create event <span className="text-base leading-none">↗</span>
             </Link>
             <Link to="/events/manage" className={buttonVariants({ variant: 'outline' })}>

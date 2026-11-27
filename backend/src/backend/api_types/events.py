@@ -34,7 +34,8 @@ class EventCard(BaseModel):
     is_free: bool
     is_happening_now: bool
     attendee_count: int
-    club: ClubRef
+    # None for an event a student posted without a club (POST /events/student).
+    club: ClubRef | None
 
 
 class EventDetail(EventCard):
@@ -98,4 +99,57 @@ class EventWrite(BaseModel):
     def _poster_is_web_url(cls, value: str | None) -> str | None:
         if value is not None and not value.startswith(("http://", "https://")):
             raise ValueError("Poster URL must start with http:// or https://")
+        return value
+
+
+# Same box as the frontend's CAMPUS_BOUNDS and the pin / incident checks.
+CAMPUS_LAT, CAMPUS_LNG, CAMPUS_PAD = 52.1324, -106.634, 0.02
+
+
+class StudentEventWrite(BaseModel):
+    """Body of POST /events/student: any student saying "something's happening
+    here". No club, no cost or poster; the map pin is required, the building
+    and location text are optional."""
+
+    title: RequiredText
+    description: RequiredText
+    start_time: datetime
+    end_time: datetime
+    latitude: float
+    longitude: float
+    building_id: int | None = None
+    location_text: str | None = None
+
+    @field_validator("start_time", "end_time")
+    @classmethod
+    def _assume_utc(cls, value: datetime) -> datetime:
+        return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+    @field_validator("end_time")
+    @classmethod
+    def _end_after_start(cls, value: datetime, info) -> datetime:
+        start = info.data.get("start_time")
+        if start is not None and value <= start:
+            raise ValueError("End time must be after the start time")
+        return value
+
+    @field_validator("location_text", mode="before")
+    @classmethod
+    def _blank_to_none(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
+
+    @field_validator("latitude")
+    @classmethod
+    def _lat_on_campus(cls, value: float) -> float:
+        if abs(value - CAMPUS_LAT) > CAMPUS_PAD:
+            raise ValueError("Pick a spot on campus")
+        return value
+
+    @field_validator("longitude")
+    @classmethod
+    def _lng_on_campus(cls, value: float) -> float:
+        if abs(value - CAMPUS_LNG) > CAMPUS_PAD:
+            raise ValueError("Pick a spot on campus")
         return value

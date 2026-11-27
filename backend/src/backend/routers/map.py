@@ -88,7 +88,7 @@ async def list_map_events(
                 longitude=lng,
                 is_free=is_free(event.cost),
                 is_happening_now=is_happening_now(event.start_time, event.end_time, now),
-                club=ClubRef(id=event.club_id, name=row.club_name),
+                club=ClubRef(id=event.club_id, name=row.club_name) if event.club_id is not None else None,
                 can_manage=event.club_id in managed,
             )
         )

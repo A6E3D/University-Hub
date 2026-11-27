@@ -48,7 +48,7 @@ function EventGroup({
                   </span>
                   <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <span>{formatEventDay(event.start_time)} · {formatEventTime(event.start_time, event.end_time)}</span>
-                    <span>{event.club.name}</span>
+                    <span>{event.club?.name ?? 'Student event'}</span>
                     <BuildingLabel name={event.building_name} fallback={event.location_text} />
                   </span>
                 </span>

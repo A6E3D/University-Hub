@@ -151,7 +151,7 @@ function Section({ title, swatch, pins, onSelect, onHover }: SectionProps) {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-bold">{pin.title}</span>
                   <span className="block truncate text-sm text-muted-foreground">
-                    {pin.building_name ?? pin.location_text} · {pin.club.name}
+                    {pin.building_name ?? pin.location_text} · {pin.club?.name ?? 'Student event'}
                   </span>
                 </span>
                 <span className="shrink-0 rounded-full border-[1.5px] border-foreground px-2 py-0.5 font-mono text-[11px] uppercase">

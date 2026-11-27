@@ -174,10 +174,16 @@ function EventDetailView({ event, onChange }: { event: EventDetail; onChange: (e
             <div>
               <h1 className="text-display text-[clamp(36px,4.5vw,56px)] leading-[0.95] text-pretty">{event.title}</h1>
               <p className="mt-2 text-muted-foreground">
-                Hosted by{' '}
-                <Link to={`/clubs/${event.club.id}`} className="text-link text-foreground">
-                  {event.club.name}
-                </Link>
+                {event.club ? (
+                  <>
+                    Hosted by{' '}
+                    <Link to={`/clubs/${event.club.id}`} className="text-link text-foreground">
+                      {event.club.name}
+                    </Link>
+                  </>
+                ) : (
+                  'Posted by a student'
+                )}
               </p>
             </div>
 

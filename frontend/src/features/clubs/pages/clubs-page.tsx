@@ -37,6 +37,9 @@ export function ClubsPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [sort, setSort] = useState<SortKey>('name')
   const [tab, setTab] = useState<Tab>('all')
+  // "My clubs": the clubs I'm an executive of. Kept from the unsearched list,
+  // so the section doesn't change or vanish while typing in the search box.
+  const [myClubs, setMyClubs] = useState<ClubSummary[]>([])
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(search.trim()), 250)
@@ -54,6 +57,7 @@ export function ClubsPage() {
         if (cancelled) return
         setClubs(rows)
         setError(null)
+        if (debounced === '') setMyClubs(rows.filter((c) => c.is_executive))
       })
       .catch((e) => {
         if (!cancelled) setError(errorMessage(e, 'Could not load clubs.'))
@@ -110,6 +114,30 @@ export function ClubsPage() {
         </>
       }
     >
+      {myClubs.length > 0 && (
+        <section aria-labelledby="my-clubs-heading" className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2
+              id="my-clubs-heading"
+              className="text-eyebrow rounded-full border-2 border-foreground bg-brand-lavender px-3 py-1 text-[12px] text-ink"
+            >
+              My clubs <span className="font-mono">{myClubs.length}</span>
+            </h2>
+            <div className="h-0.5 flex-1 bg-foreground" aria-hidden="true" />
+            <Link to="/events/manage" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              Manage events
+            </Link>
+          </div>
+          <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {myClubs.map((club) => (
+              <li key={club.id}>
+                <ClubCard club={club} onFollowChange={(result) => updateFollow(club.id, result)} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* All / Following tabs. Underline style (not pills) so they don't look
           like the category filters below them. */}
       <div role="tablist" aria-label="Which clubs" className="flex gap-6 border-b-2 border-foreground">

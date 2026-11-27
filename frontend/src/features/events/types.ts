@@ -17,7 +17,8 @@ export type EventCard = {
   is_free: boolean
   is_happening_now: boolean
   attendee_count: number
-  club: ClubRef
+  /** null for an event a student posted without a club (/events/new). */
+  club: ClubRef | null
 }
 
 export type EventDetail = EventCard & {
