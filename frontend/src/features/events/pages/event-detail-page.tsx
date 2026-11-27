@@ -303,7 +303,11 @@ function ManagerActions({
     <div className="flex flex-col gap-2 rounded-lg border-2 border-foreground bg-brand-yellow/30 p-3">
       <p className="text-eyebrow">You manage this event</p>
       <div className="flex flex-wrap gap-2">
-        {!hasEnded ? (
+        {event.club === null ? (
+          // A student-posted event: a general admin can cancel or re-publish
+          // it, but nobody edits it (the backend answers 409).
+          <span className="self-center text-xs text-muted-foreground">Student posts can’t be edited.</span>
+        ) : !hasEnded ? (
           <Button variant="outline" size="sm" render={<Link to={`/events/${event.id}/edit`} />}>
             Edit
           </Button>

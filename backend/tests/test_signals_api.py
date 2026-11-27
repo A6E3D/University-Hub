@@ -30,7 +30,6 @@ from backend.models import (  # noqa: E402
     app_tables,
 )
 
-pytestmark = pytest.mark.asyncio
 
 RIEL = (52.1302, -106.6302)
 

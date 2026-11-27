@@ -20,9 +20,9 @@ httpClient.interceptors.request.use(
       data: { session },
     } = await supabase.auth.getSession()
 
-    console.log('[http-client] ->', request.method, request.url, {
-      hasSession: !!session,
-    })
+    if (import.meta.env.DEV) {
+      console.log('[http-client] ->', request.method, request.url, { hasSession: !!session })
+    }
 
     if (session) {
       request.headers.Authorization = `Bearer ${session.access_token}`
@@ -37,12 +37,9 @@ httpClient.interceptors.request.use(
 
 httpClient.interceptors.response.use(
   (response) => {
-    console.log(
-      '[http-client] <-',
-      response.config.method,
-      response.config.url,
-      response.status,
-    )
+    if (import.meta.env.DEV) {
+      console.log('[http-client] <-', response.config.method, response.config.url, response.status)
+    }
     return response
   },
   (error) => {

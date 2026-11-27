@@ -91,7 +91,7 @@ def _to_card(row: Any, now: datetime) -> EventCard:
     return EventCard(**_card_fields(row, now))
 
 
-def _to_detail(row: Any, now: datetime, managed_club_ids: set[int]) -> EventDetail:
+def _to_detail(row: Any, now: datetime, managed_club_ids: set[int], is_admin: bool = False) -> EventDetail:
     event: Event = row.Event
     return EventDetail(
         **_card_fields(row, now),
@@ -102,7 +102,9 @@ def _to_detail(row: Any, now: datetime, managed_club_ids: set[int]) -> EventDeta
         latitude=event.latitude,
         longitude=event.longitude,
         status=event.status,
-        can_manage=event.club_id in managed_club_ids,
+        # A student-posted event has no club; only a general admin can
+        # moderate it (cancel / re-publish).
+        can_manage=event.club_id in managed_club_ids or (event.club_id is None and is_admin),
     )
 
 
@@ -149,7 +151,7 @@ async def list_my_events(db: AsyncSession, user: User) -> list[EventDetail]:
             .order_by(Event.start_time.desc(), Event.id)
         )
     ).all()
-    return [_to_detail(row, now, managed) for row in rows]
+    return [_to_detail(row, now, managed, is_admin=user.role == "admin") for row in rows]
 
 
 async def is_signed_up(db: AsyncSession, user: User, event_id: int) -> bool:
@@ -198,7 +200,7 @@ async def get_detail(db: AsyncSession, user: User, event_id: int) -> EventDetail
     ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
 
-    return _to_detail(row, utc_now(), managed)
+    return _to_detail(row, utc_now(), managed, is_admin=user.role == "admin")
 
 
 async def hostable_clubs(db: AsyncSession, user: User) -> list[ClubRef]:
@@ -226,7 +228,7 @@ async def list_managed(db: AsyncSession, user: User) -> list[EventDetail]:
 
 async def detail_for_manager(db: AsyncSession, user: User, event_id: int) -> EventDetail:
     row = (await db.execute(card_select().where(Event.id == event_id))).one()
-    return _to_detail(row, utc_now(), await get_managed_club_ids(db, user))
+    return _to_detail(row, utc_now(), await get_managed_club_ids(db, user), is_admin=user.role == "admin")
 
 
 #Functionm with write auth
@@ -262,10 +264,18 @@ async def _get_building(db: AsyncSession, building_id: int | None) -> Building |
 
 async def get_managed_event(db: AsyncSession, user: User, event_id: int) -> Event:
     """The event, if the caller may manage it. 404 if it doesn't exist, 403 if
-    it does but belongs to a club the caller doesn't manage."""
+    it does but belongs to a club the caller doesn't manage.
+
+    A student-posted event has no club, so no executive manages it; general
+    admins can still moderate it (cancel or re-publish), otherwise an
+    inappropriate post could only be removed in the database."""
     event = await db.get(Event, event_id)
     if event is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
+    if event.club_id is None:
+        if user.role != "admin":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You don't manage this event")
+        return event
     await ensure_can_manage_club(db, user, event.club_id)
     return event
 
@@ -342,6 +352,12 @@ async def update_event(db: AsyncSession, user: User, event_id: int, body: EventW
     """PUT /events/{id}. Moving the event to another club needs the caller to
     manage that club too."""
     event = await get_managed_event(db, user, event_id)
+    if event.club_id is None:
+        # Student posts are never edited, only cancelled (see create_student_event).
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Student-posted events can't be edited, only cancelled",
+        )
     if event.end_time <= utc_now():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

@@ -1,0 +1,52 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.14.6, pytest-9.2.0, pluggy-1.7.0 -- python
+cachedir: .pytest_cache
+rootdir: <repo>/backend
+configfile: pyproject.toml
+plugins: asyncio-1.4.1.post1, anyio-4.15.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 40 items
+
+tests/test_users_api.py::test_new_account_finishes_the_wizard_in_one_post PASSED [  2%]
+tests/test_users_api.py::test_existing_profile_is_sent_through_the_wizard_once PASSED [  5%]
+tests/test_users_api.py::test_wizard_validation PASSED                   [  7%]
+tests/test_users_api.py::test_ut_s1_listed_email_becomes_admin_on_sign_up PASSED [ 10%]
+tests/test_users_api.py::test_ut_s2_unlisted_email_is_a_normal_user PASSED [ 12%]
+tests/test_users_api.py::test_ut_s3_signed_in_without_a_profile_is_refused_by_feature_endpoints PASSED [ 15%]
+tests/test_users_api.py::test_ut_s4_existing_profile_promoted_when_listed_later_and_never_demoted PASSED [ 17%]
+tests/test_users_api.py::test_ut_s5_year_of_study_is_cleared_for_non_students PASSED [ 20%]
+tests/test_users_api.py::test_ut_s6_unknown_interest_is_rejected_with_its_name PASSED [ 22%]
+tests/test_users_api.py::test_it_s3_second_profile_for_the_same_account_is_a_conflict PASSED [ 25%]
+tests/test_incidents_api.py::test_ut_s7_reference_is_inc_plus_six_digits PASSED [ 27%]
+tests/test_incidents_api.py::test_ut_s8_description_needs_at_least_10_characters PASSED [ 30%]
+tests/test_incidents_api.py::test_ut_s9_incident_time_cannot_be_in_the_future PASSED [ 32%]
+tests/test_incidents_api.py::test_ut_s10_location_must_be_on_campus PASSED [ 35%]
+tests/test_incidents_api.py::test_ut_s11_severity_moves_one_level_at_five_net_votes[medium-5-high] PASSED [ 37%]
+tests/test_incidents_api.py::test_ut_s11_severity_moves_one_level_at_five_net_votes[medium-4-medium] PASSED [ 40%]
+tests/test_incidents_api.py::test_ut_s11_severity_moves_one_level_at_five_net_votes[medium--5-low] PASSED [ 42%]
+tests/test_incidents_api.py::test_ut_s11_severity_moves_one_level_at_five_net_votes[medium--4-medium] PASSED [ 45%]
+tests/test_incidents_api.py::test_ut_s11_severity_moves_one_level_at_five_net_votes[high-7-high] PASSED [ 47%]
+tests/test_incidents_api.py::test_ut_s11_severity_moves_one_level_at_five_net_votes[low--9-low] PASSED [ 50%]
+tests/test_incidents_api.py::test_ut_s11_severity_moves_one_level_at_five_net_votes[low-12-medium] PASSED [ 52%]
+tests/test_incidents_api.py::test_ut_s12_heat_weight_by_severity PASSED  [ 55%]
+tests/test_incidents_api.py::test_ut_s13_vote_value_must_be_minus_one_zero_or_one PASSED [ 57%]
+tests/test_incidents_api.py::test_it_s4_new_report_is_pending_with_a_reference PASSED [ 60%]
+tests/test_incidents_api.py::test_it_s5_unknown_category_is_a_422_on_that_field PASSED [ 62%]
+tests/test_incidents_api.py::test_it_s6_my_reports_lists_only_mine_newest_first PASSED [ 65%]
+tests/test_incidents_api.py::test_it_s7_heat_map_shows_only_approved_reports PASSED [ 67%]
+tests/test_incidents_api.py::test_it_s8_heat_map_filters_combine_with_and PASSED [ 70%]
+tests/test_incidents_api.py::test_it_s9_date_range_filter_and_reversed_range PASSED [ 72%]
+tests/test_incidents_api.py::test_it_s10_a_user_votes_once_and_zero_removes_the_vote PASSED [ 75%]
+tests/test_incidents_api.py::test_it_s11_five_upvotes_raise_severity_one_level PASSED [ 77%]
+tests/test_incidents_api.py::test_it_s12_summary_counts_reports_and_unique_reporters PASSED [ 80%]
+tests/test_incidents_api.py::test_it_s13_no_response_reveals_who_reported PASSED [ 82%]
+tests/test_incidents_api.py::test_it_s14_normal_user_cannot_use_moderation PASSED [ 85%]
+tests/test_incidents_api.py::test_it_s15_status_tracking_needs_an_approved_report PASSED [ 87%]
+tests/test_incidents_api.py::test_it_s16_deleted_report_leaves_the_heat_map PASSED [ 90%]
+tests/test_signals_api.py::test_signal_is_created_instantly_and_shown_for_12_hours PASSED [ 92%]
+tests/test_signals_api.py::test_cooldown_per_kind PASSED                 [ 95%]
+tests/test_signals_api.py::test_signal_must_be_on_campus PASSED          [ 97%]
+tests/test_signals_api.py::test_admin_sets_incident_status PASSED        [100%]
+
+- generated xml file: <repo>/docs/qa/shabab-results.xml -
+============================== 40 passed in 1.39s ==============================

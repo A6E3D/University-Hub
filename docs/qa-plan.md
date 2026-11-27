@@ -173,40 +173,47 @@ Test files: `test_users_api.py`, `test_incidents_api.py`, `test_signals_api.py`.
 
 | ID | Story | Unit / endpoint | Test data | Expected result | Result |
 |---|---|---|---|---|---|
-| UT-S1 | #26 | `POST /users/me` | email listed in `ADMIN_EMAILS` | `role = "admin"` | |
-| UT-S2 | #26 | `POST /users/me` | email not listed | `role = "user"` | |
-| UT-S3 | #26 | `get_current_profile` | signed in, no profile row | 403 | |
-| UT-S4 | #26 | `GET /users/me` | existing user, email later added to `ADMIN_EMAILS` | promoted to admin (never demoted) | |
-| UT-S5 | #26 | `ProfileFields` model | `campus_role = "staff"`, `year_of_study = "2"` | `year_of_study` cleared to `null` | |
-| UT-S6 | #26 | `ProfileFields` model | `interests = ["Juggling"]` (not in the list) | 422 "Unknown interest: Juggling" | |
-| IT-S1 | #26 | `POST /users/me` then `GET /users/me` | wizard fields, names with extra spaces | 201, trimmed name, `onboarded_at` set **(existing:** `test_new_account_finishes_the_wizard_in_one_post`**)** | |
-| IT-S2 | #26 | `PATCH /users/me` | profile with `onboarded_at = null` | `onboarded_at` set once **(existing:** `test_existing_profile_is_sent_through_the_wizard_once`**)** | |
-| IT-S3 | #26 | `POST /users/me` | profile already exists | 409 | |
-| UT-S7 | US-2.1A | `incident_reference` | id = 123 | `"INC-000123"` | |
-| UT-S8 | US-2.1A | `IncidentCreate` model | description of 9 characters (boundary) / 10 characters | 422 on `description` / accepted | |
-| UT-S9 | US-2.1A | `IncidentCreate` model | `occurred_at` = tomorrow | 422 "Incident time can't be in the future" | |
-| UT-S10 | US-2.1A | `IncidentCreate` model | latitude outside campus bounds | 422 "Location must be on campus" | |
-| UT-S11 | US-2.2A | `severity_from_votes` | (`medium`, +5), (`medium`, +4), (`medium`, −5), (`high`, +7), (`low`, −9) | `high`, `medium`, `low`, `high` (clamped), `low` (clamped) | |
-| UT-S12 | US-2.2A | `HEAT_WEIGHT` | severity low / medium / high | 0.4 / 0.7 / 1.0 | |
-| UT-S13 | US-2.2A | `VoteIn` model | `value = 2` | 422 (only −1, 0, 1 allowed) | |
-| IT-S4 | US-2.1A | `POST /incidents` | valid report | 201, `moderation_status = "pending"`, reference `INC-…` | |
-| IT-S5 | US-2.1A | `POST /incidents` | unknown `category_id` | 422 naming `category_id` | |
-| IT-S6 | US-2.1A | `GET /incidents/mine` | 2 reports by me, 1 by someone else | only my 2, newest first | |
-| IT-S7 | US-2.2A | `GET /incidents/heatmap` | 1 approved, 1 pending | only the approved point, with its weight | |
-| IT-S8 | US-2.2A | `GET /incidents/heatmap?severity=high&category_id=…` | mixed reports | only reports matching both filters (AND) | |
-| IT-S9 | US-2.2A | `GET /incidents/heatmap?from=…&to=…` | `from` after `to` | 422 | |
-| IT-S10 | US-2.2A | `PUT /incidents/{id}/vote` | same user votes 1 twice, then 0 | the vote counts once; 0 removes it | |
-| IT-S11 | US-2.2A | `PUT /incidents/{id}/vote` ×5 | 5 users vote +1 on a `medium` report | severity becomes `high` | |
-| IT-S12 | US-2.3A | `GET /incidents/summary?building_id=…` | 25 reports from 1 user + 5 from 5 users | `total_reports = 30`, `unique_reporters = 6` | |
-| IT-S13 | Privacy | `GET /incidents/{id}` | any report | response has no reporter id, name or email | |
-| IT-S14 | Roles | `POST /admin/incidents/{id}/approve` | as a normal user | 403 | |
-| IT-S15 | US-2.2A | `PATCH /admin/incidents/{id}/status` | pending report / approved report | 409 "Approve this report before tracking its status" / 200 **(existing:** `test_admin_sets_incident_status`**)** | |
-| IT-S16 | US-2.2A | `DELETE /admin/incidents/{id}` | as admin | 204; report gone from heat map | |
-| IT-S17 | Signals | `POST /signals` then `GET /signals` | on-campus point | shown immediately, gone after 12 h **(existing:** `test_signal_is_created_instantly_and_shown_for_12_hours`**)** | |
-| IT-S18 | Signals | `POST /signals` twice in 10 min | same kind / other kind | 429 with `retry_after` / 201 **(existing:** `test_cooldown_per_kind`**)** | |
-| IT-S19 | Signals | `POST /signals` | point off campus | 422 **(existing:** `test_signal_must_be_on_campus`**)** | |
+| UT-S1 | #26 | `POST /users/me` | email listed in `ADMIN_EMAILS` (listed in a different letter case) | `role = "admin"` | Pass |
+| UT-S2 | #26 | `POST /users/me` | email not listed | `role = "user"` | Pass |
+| UT-S3 | #26 | `get_current_profile` (via `GET /incidents/mine`) | valid token, no profile row | 403 "Complete onboarding first" | Pass |
+| UT-S4 | #26 | `GET /users/me` | existing user; email added to `ADMIN_EMAILS`, then removed again | promoted to admin; stays admin after removal (never demoted) | Pass |
+| UT-S5 | #26 | `UserCreate` model | `campus_role = "staff"` / `"student"`, `year_of_study = "2"` | year cleared to `null` / kept | Pass |
+| UT-S6 | #26 | `UserCreate` model | `interests = ["Sports", "Juggling"]` | 422 "Unknown interest: Juggling" | Pass |
+| IT-S1 | #26 | `POST /users/me` | wizard fields, name with extra spaces, a repeated interest | 201, trimmed name, interests de-duplicated, `onboarded_at` set (`test_new_account_finishes_the_wizard_in_one_post`) | Pass |
+| IT-S2 | #26 | `PATCH /users/me` | profile with `onboarded_at = null` | `onboarded_at` set once (`test_existing_profile_is_sent_through_the_wizard_once`) | Pass |
+| IT-S2b | #26 | `POST /users/me` | blank name, unknown campus role, unknown interest, year "9"; only a name | 422 for each; only a name gives 201 (`test_wizard_validation`) | Pass |
+| IT-S3 | #26 | `POST /users/me` | profile already exists | 409 | Pass |
+| UT-S7 | US-2.1A | `incident_reference` | id = 123, id = 1 | `"INC-000123"`, `"INC-000001"` | Pass |
+| UT-S8 | US-2.1A | `IncidentCreate` model | description of 9 characters (boundary), 9 characters padded with spaces, 10 characters | 422 on `description`, 422, accepted | Pass |
+| UT-S9 | US-2.1A | `IncidentCreate` model | `occurred_at` = tomorrow / now + 4 min | 422 "Incident time can't be in the future" / accepted (5 min clock allowance) | Pass |
+| UT-S10 | US-2.1A | `IncidentCreate` model | latitude 0.03° off campus, longitude 0.03° off, latitude 0.019° (just inside) | 422 "Location must be on campus", 422, accepted | Pass |
+| UT-S11 | US-2.2A | `severity_from_votes` | (`medium`, +5), (`medium`, +4), (`medium`, −5), (`medium`, −4), (`high`, +7), (`low`, −9), (`low`, +12) | `high`, `medium`, `low`, `medium`, `high` (clamped), `low` (clamped), `medium` (one level only) | Pass (7 cases) |
+| UT-S12 | US-2.2A | `HEAT_WEIGHT` | severity low / medium / high | 0.4 / 0.7 / 1.0 | Pass |
+| UT-S13 | US-2.2A | `VoteIn` model | values −1, 0, 1 / 2, −2 | accepted / 422 | Pass |
+| IT-S4 | US-2.1A | `POST /incidents`, then `GET /incidents/mine` | valid report | 201, `moderation_status = "pending"`, reference `INC-…` matching the id; listed as pending in My reports | Pass |
+| IT-S5 | US-2.1A | `POST /incidents` | `category_id = 999` | 422 with `loc = ["body", "category_id"]` | Pass |
+| IT-S6 | US-2.1A | `GET /incidents/mine` | 2 reports by me, 1 by someone else | only my 2, newest first | Pass, after fixing defect 5 |
+| IT-S7 | US-2.2A | `GET /incidents/heatmap` | 1 approved (high), 1 pending | only the approved point, weight 1.0 | Pass |
+| IT-S8 | US-2.2A | `GET /incidents/heatmap?severity=high&category_id=2` | one matching both, one wrong category, one wrong severity | only the report matching both filters (AND) | Pass |
+| IT-S9 | US-2.2A | `GET /incidents/heatmap?from=…&to=…` | reports 2 and 20 days old, last-7-days range / `from` after `to` | only the 2-day-old report / 422 | Pass |
+| IT-S10 | US-2.2A | `PUT /incidents/{id}/vote` | same user votes +1 twice, changes to −1, then 0 | score 1, 1, −1, 0; vote counted once, 0 removes it | Pass |
+| IT-S11 | US-2.2A | `PUT /incidents/{id}/vote` ×5 | 5 users vote +1 on a `medium` report | stays `medium` for votes 1–4, becomes `high` at the 5th; `reported_severity` unchanged | Pass |
+| IT-S12 | US-2.3A | `GET /incidents/summary?building_id=1` | 25 reports from 1 user + 5 from 5 users, plus 1 in another building and 1 pending | `total_reports = 30`, `unique_reporters = 6` | Pass |
+| IT-S13 | Privacy | `GET /incidents/{id}`, `/incidents/heatmap`, `/incidents`, `/incidents/summary` | a report by Sam, viewed by Kai | no response has a reporter field or Sam's id, name or email | Pass |
+| IT-S14 | Roles | `POST /admin/incidents/{id}/approve`, `GET /admin/incidents`, `DELETE /admin/incidents/{id}` | as a normal user / as admin | 403 for all three / approve gives 200 `approved` | Pass |
+| IT-S15 | US-2.2A | `PATCH /admin/incidents/{id}/status` | pending report / approved report / status `"closed"` | 409 "Approve this report before tracking its status" / 200 / 422 (also `test_admin_sets_incident_status`) | Pass |
+| IT-S16 | US-2.2A | `DELETE /admin/incidents/{id}` | as admin, then again | 204; gone from heat map and detail (404); second delete 404 | Pass |
+| IT-S17 | Signals | `POST /signals` then `GET /signals` | on-campus point | shown immediately, gone after 12 h (`test_signal_is_created_instantly_and_shown_for_12_hours`) | Pass |
+| IT-S18 | Signals | `POST /signals` twice in 10 min | same kind / other kind | 429 with `retry_after` / 201 (`test_cooldown_per_kind`) | Pass |
+| IT-S19 | Signals | `POST /signals` | point off campus | 422 (`test_signal_must_be_on_campus`) | Pass |
 
-**Proof of success:** *(Shabab: screenshot of `pytest -v` for the three files)*
+**Proof of success:** 40 automated tests, 40 passed in 1.4 s (10 in `test_users_api.py`, 26 in `test_incidents_api.py`, 4 in `test_signals_api.py`). New tests are named after their ID, for example `test_ut_s11_…` or `test_it_s13_…`.
+
+- Full `pytest -v` output: [`docs/qa/shabab-pytest-output.txt`](qa/shabab-pytest-output.txt)
+- Generated JUnit report: [`docs/qa/shabab-results.xml`](qa/shabab-results.xml)
+- Reproduce: `cd backend && poetry run pytest -v tests/test_users_api.py tests/test_incidents_api.py tests/test_signals_api.py`
+- Static checks on the same commit: `npm run lint` (no errors) and `npm run build` (built successfully).
+- Screenshot: *(paste a screenshot of the command above)*
 
 **Defects found and resolved:**
 
@@ -216,7 +223,7 @@ Test files: `test_users_api.py`, `test_incidents_api.py`, `test_signals_api.py`.
 | 2 | A stored browser session for a deleted Supabase user stayed signed in and every request failed | Manual testing | high | Fixed: the session is signed out (300d90e) |
 | 3 | The `INITIAL_SESSION` auth event let an unchecked session through before verification | Code review | medium | Fixed (c8b8b57) |
 | 4 | Google sign-in silently reused the last account, so you couldn't switch accounts | Manual testing | low | Fixed: always shows the account picker (d1e9769) |
-| | *(add any found by your new tests)* | | | |
+| 5 | Reports created at the same moment came back in an arbitrary order in My reports, the heat map, the incident list and the moderation queue, because they were sorted by time only. It happens with seeded reports, which all share one timestamp | IT-S6 (failed: `[1, 2] != [2, 1]`) | low | Fixed: newest id breaks ties in all four queries; IT-S6 now passes (6a07e17) |
 
 ### 5.2 Borhan Uddin: Events (E1A), event management backend, campus map core (E4)
 
