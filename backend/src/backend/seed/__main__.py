@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.db_helper import get_engine, get_sessionmaker
 from backend.models import Base, User, app_tables
-from backend.seed import buildings, club_pages, clubs, events, incidents, portfolio, showcase
+from backend.seed import buildings, club_pages, clubs, events, incidents, live_activity, portfolio, showcase
 
 
 async def _first_admin(db: AsyncSession) -> User | None:
@@ -34,8 +34,10 @@ async def main() -> None:
         # demo builds on clubs and events. `showcase` (extra data for every
         # screen) needs the buildings and categories. `club_pages` (Abeed's
         # club page demo: more events + event pictures) runs last because it
-        # adds to the clubs `showcase` creates.
-        for module in (buildings, incidents, clubs, events, portfolio, showcase, club_pages):
+        # adds to the clubs `showcase` creates. `live_activity` (signals for the
+        # heat map, more reports, student events) only needs buildings and
+        # incident categories; re-running it tops up the 12-hour signals.
+        for module in (buildings, incidents, clubs, events, portfolio, showcase, club_pages, live_activity):
             await module.seed(db, admin)
             await db.commit()
             print(f"seeded {module.__name__.rsplit('.', 1)[-1]}")
