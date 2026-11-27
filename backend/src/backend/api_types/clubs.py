@@ -60,7 +60,8 @@ class ClubRequestOut(BaseModel):
     description: str
     status: ClubStatus
     rejection_reason: str | None
-    requested_by: UserRef
+    # None once the requester's account is deleted (FK is SET NULL).
+    requested_by: UserRef | None
     executives: list[ExecutiveOut]
     created_at: datetime
     # Added later (additive, per the contract rule): who made the decision and

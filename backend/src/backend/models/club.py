@@ -6,6 +6,7 @@ from datetime import date, datetime
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Column,
     Date,
     DateTime,
     ForeignKey,
@@ -29,15 +30,25 @@ class Club(Base, TimestampMixin):
     approves (ratifies) or rejects it."""
 
     __tablename__ = "clubs"
-    __table_args__ = (CheckConstraint(check_in("status", CLUB_STATUSES), name="clubs_status_check"),)
+    __table_args__ = (
+        CheckConstraint(check_in("status", CLUB_STATUSES), name="clubs_status_check"),
+        # The service checks names case-insensitively, but UNIQUE(name) alone
+        # let "Chess Club" and "chess club" both in when requested at the same
+        # moment (inspection L4). Existing databases:
+        # backend/sql/2026-11-27-shabab-club-name-lower-unique.sql.
+        Index("clubs_name_lower_key", func.lower(Column("name", String)), unique=True),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     description: Mapped[str] = mapped_column(String, nullable=False)
     category: Mapped[str] = mapped_column(String, nullable=False)
     status: Mapped[str] = mapped_column(String, nullable=False, server_default="pending")
-    requested_by: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    # SET NULL, not CASCADE: deleting the founder's account must not delete an
+    # approved club (and, through it, its members and events). NULL shows as
+    # "Former member". Existing databases: backend/sql/2026-11-27-shabab-club-requester-set-null.sql.
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
     reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")

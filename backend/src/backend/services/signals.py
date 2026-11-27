@@ -14,13 +14,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api_types.signals import CooldownsOut, SignalCreate, SignalOut
+from backend.campus import on_campus
 from backend.models import Building, InstantSignal, User
 
 SIGNAL_TTL = timedelta(hours=12)
 COOLDOWN = timedelta(minutes=10)
-
-# Same box as the frontend's CAMPUS_BOUNDS and the pin / incident checks.
-_CENTER_LAT, _CENTER_LNG, _PAD = 52.1324, -106.634, 0.02
 
 
 def _now() -> datetime:
@@ -71,7 +69,7 @@ async def _nearest_building_id(db: AsyncSession, lat: float, lng: float) -> int 
 
 
 async def create(db: AsyncSession, user: User, body: SignalCreate) -> SignalOut:
-    if abs(body.latitude - _CENTER_LAT) > _PAD or abs(body.longitude - _CENTER_LNG) > _PAD:
+    if not on_campus(body.latitude, body.longitude):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "You need to be on campus to send this")
 
     wait = _seconds_left(await _last_sent(db, user, body.kind), _now())

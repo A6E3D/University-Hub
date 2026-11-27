@@ -262,7 +262,7 @@ export function ClubsTab({ overview }: { overview: AdminOverview }) {
                     <CategoryPill category={r.category} />
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
-                    <div>{r.requested_by.full_name}</div>
+                    <div>{r.requested_by?.full_name ?? 'Former member'}</div>
                     <div className="text-xs text-muted-foreground">
                       {r.executives.length} {r.executives.length === 1 ? 'executive' : 'executives'}
                     </div>
@@ -321,7 +321,11 @@ export function ClubsTab({ overview }: { overview: AdminOverview }) {
                 </div>
                 <DialogTitle>{selected.name}</DialogTitle>
                 <DialogDescription>
-                  Requested by {selected.requested_by.full_name} ({selected.requested_by.email}) on{' '}
+                  Requested by{' '}
+                  {selected.requested_by
+                    ? `${selected.requested_by.full_name} (${selected.requested_by.email})`
+                    : 'a former member'}{' '}
+                  on{' '}
                   {formatDate(selected.created_at)}
                 </DialogDescription>
               </DialogHeader>

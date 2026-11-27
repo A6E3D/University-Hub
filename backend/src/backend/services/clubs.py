@@ -3,10 +3,11 @@
 Owner: Muhammad Abeed Hassan (see docs/team-plan.md §3.3).
 """
 
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from sqlalchemy import case, exists, func, or_, select
+from sqlalchemy import case, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -192,7 +193,7 @@ async def to_request_out(db: AsyncSession, clubs: list[Club]) -> list[ClubReques
     club_ids = [c.id for c in clubs]
     # Requesters and reviewers come from one query on `users`, so adding the
     # reviewer to the response didn't add a database round trip.
-    user_ids = {c.requested_by for c in clubs} | {c.reviewed_by for c in clubs if c.reviewed_by}
+    user_ids = {c.requested_by for c in clubs if c.requested_by} | {c.reviewed_by for c in clubs if c.reviewed_by}
 
     requesters = {
         u.id: u for u in (await db.scalars(select(User).where(User.id.in_(user_ids)))).all()
@@ -215,7 +216,7 @@ async def to_request_out(db: AsyncSession, clubs: list[Club]) -> list[ClubReques
 
     out: list[ClubRequestOut] = []
     for c in clubs:
-        r = requesters[c.requested_by]
+        r = requesters.get(c.requested_by)
         out.append(
             ClubRequestOut(
                 id=c.id,
@@ -224,7 +225,8 @@ async def to_request_out(db: AsyncSession, clubs: list[Club]) -> list[ClubReques
                 description=c.description,
                 status=c.status,
                 rejection_reason=c.rejection_reason,
-                requested_by=UserRef(id=r.id, full_name=r.full_name, email=r.email),
+                # The requester's profile can be gone (FK is SET NULL).
+                requested_by=UserRef(id=r.id, full_name=r.full_name, email=r.email) if r else None,
                 executives=execs.get(c.id, []),
                 created_at=c.created_at,
                 # The reviewer's profile row can be gone (FK is SET NULL), so
@@ -260,33 +262,53 @@ async def list_requests_by_status(db: AsyncSession, review_status: str) -> list[
     return await to_request_out(db, list(clubs))
 
 
-async def _get_pending(db: AsyncSession, club_id: int) -> Club:
-    club = await db.get(Club, club_id)
-    if club is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Club request not found")
-    if club.status != "pending":
+# Ratification is a campus date, so use Saskatoon time, not the server's
+# (inspection L3: a UTC server recorded evening approvals as the next day).
+CAMPUS_TZ = ZoneInfo("America/Regina")
+
+
+async def _decide_pending(db: AsyncSession, club_id: int, **values) -> Club:
+    """Approve or reject in ONE conditional UPDATE (inspection M1).
+
+    Reading the club, checking it's pending and then committing let two admins
+    deciding at the same moment both pass the check, with the last commit
+    winning. `WHERE status = 'pending'` makes the database pick exactly one;
+    the other gets 404/409 from the follow-up read."""
+    result = await db.execute(
+        update(Club)
+        .where(Club.id == club_id, Club.status == "pending")
+        .values(**values, reviewed_at=datetime.now(timezone.utc))
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount == 0:
+        club = await db.get(Club, club_id)
+        if club is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Club request not found")
         raise HTTPException(status.HTTP_409_CONFLICT, f"This request was already {club.status}")
-    return club
+    await db.commit()
+    return await db.get(Club, club_id, populate_existing=True)
 
 
 async def approve_request(db: AsyncSession, admin: User, club_id: int) -> ClubRequestOut:
-    club = await _get_pending(db, club_id)
-    club.status = "approved"
-    club.ratified_on = date.today()
-    club.reviewed_by = admin.id
-    club.reviewed_at = datetime.now(timezone.utc)
-    club.rejection_reason = None
-    await db.commit()
-    await db.refresh(club)
+    club = await _decide_pending(
+        db,
+        club_id,
+        status="approved",
+        ratified_on=datetime.now(CAMPUS_TZ).date(),
+        reviewed_by=admin.id,
+        rejection_reason=None,
+    )
     return (await to_request_out(db, [club]))[0]
 
 
 async def reject_request(db: AsyncSession, admin: User, club_id: int, reason: str) -> ClubRequestOut:
-    club = await _get_pending(db, club_id)
-    club.status = "rejected"
-    club.rejection_reason = reason
-    club.reviewed_by = admin.id
-    club.reviewed_at = datetime.now(timezone.utc)
-    await db.commit()
-    await db.refresh(club)
+    club = await _decide_pending(
+        db,
+        club_id,
+        status="rejected",
+        # A rejected club was never ratified, whatever an earlier state said.
+        ratified_on=None,
+        reviewed_by=admin.id,
+        rejection_reason=reason,
+    )
     return (await to_request_out(db, [club]))[0]

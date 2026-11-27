@@ -74,6 +74,11 @@ export function errorMessage(error: unknown, fallback: string): string {
     if (!error.response) return 'Can’t reach the server. Check your connection and try again.'
     const detail: unknown = error.response.data?.detail
     if (typeof detail === 'string') return detail
+    // FastAPI's field-shaped 422s: [{ loc, msg, type }]. Show the first message,
+    // without Pydantic's "Value error, " prefix.
+    if (Array.isArray(detail) && typeof detail[0]?.msg === 'string') {
+      return detail[0].msg.replace(/^Value error, /, '')
+    }
     if (error.response.status === 403) return 'You don’t have permission to do that.'
     if (error.response.status === 409) return 'That conflicts with the current state. Refresh and try again.'
   }

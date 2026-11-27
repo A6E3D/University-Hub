@@ -5,13 +5,16 @@ Supabase project is needed. Needs dev deps: pytest, pytest-asyncio, aiosqlite, h
 Owner: Muhammad Abeed Hassan.
 """
 
+import asyncio
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import delete, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
@@ -327,3 +330,97 @@ async def test_it_a8_directory_hides_pending_clubs_and_combines_filters(env):
     names = [x["name"] for x in (await c.get("/clubs?category=Social&q=chess")).json()]
     assert names == ["Chess Club"]  # approved match only; the pending one is hidden
     assert (await c.get("/clubs?category=Arts&q=chess")).json() == []  # both filters must match (AND)
+
+
+async def test_l1_deleting_the_founder_keeps_an_approved_club(env):
+    """Inspection finding L1: clubs.requested_by was ON DELETE CASCADE, so
+    deleting the founder's account deleted the approved club with it. It is
+    now SET NULL and the request shows no requester ("Former member")."""
+    c, u = env["client"], env["users"]
+    async for s in app.dependency_overrides[get_db]():
+        # SQLite only enforces foreign keys (and their ON DELETE actions) when asked.
+        await s.execute(text("PRAGMA foreign_keys=ON"))
+        await s.execute(delete(User).where(User.id == u["clubby"].id))
+        await s.commit()
+
+    env["as"](u["admin"])
+    approved = (await c.get("/admin/clubs?status=approved")).json()
+    chess = next(x for x in approved if x["id"] == 100)
+    assert chess["name"] == "Chess Club" and chess["requested_by"] is None
+    assert "Chess Club" in [x["name"] for x in (await c.get("/clubs")).json()]
+
+
+async def test_m1_two_admins_deciding_at_once_only_one_wins(env):
+    """Inspection finding M1: approve and reject used to read, check "pending"
+    and commit separately, so two admins acting at once could both succeed.
+    Now exactly one decision is applied and the other gets 409."""
+    c, u = env["client"], env["users"]
+    club_id = (await c.post("/clubs", json=body())).json()["id"]
+    env["as"](u["admin"])
+    approve, reject = await asyncio.gather(
+        c.post(f"/admin/clubs/{club_id}/approve"),
+        c.post(f"/admin/clubs/{club_id}/reject", json={"reason": "Too vague"}),
+    )
+    assert sorted([approve.status_code, reject.status_code]) == [200, 409]
+    winner = approve if approve.status_code == 200 else reject
+    async for s in app.dependency_overrides[get_db]():
+        club = await s.get(Club, club_id)
+        assert club.status == winner.json()["status"]
+        # Approved clubs are ratified today (campus time, L3); rejected ones never are.
+        expected = datetime.now(ZoneInfo("America/Regina")).date() if club.status == "approved" else None
+        assert club.ratified_on == expected
+
+
+async def test_m1_reject_clears_a_stale_ratification_date(env):
+    c, u = env["client"], env["users"]
+    async for s in app.dependency_overrides[get_db]():
+        s.add(Club(id=200, name="Stale Club", description="d", category="Arts", status="pending",
+                   requested_by=u["student"].id, ratified_on=date(2020, 1, 1)))
+        await s.commit()
+    env["as"](u["admin"])
+    r = await c.post("/admin/clubs/200/reject", json={"reason": "No"})
+    assert r.status_code == 200 and r.json()["status"] == "rejected"
+    async for s in app.dependency_overrides[get_db]():
+        assert (await s.get(Club, 200)).ratified_on is None
+
+
+async def test_l4_names_differing_only_in_case_cannot_both_be_saved(env):
+    """Inspection finding L4: the database itself now refuses a club whose
+    name matches another one ignoring case, even if the API check is skipped."""
+    from sqlalchemy.exc import IntegrityError
+
+    async for s in app.dependency_overrides[get_db]():
+        s.add(Club(name="CHESS CLUB", description="d", category="Social", status="pending",
+                   requested_by=env["users"]["student"].id))
+        with pytest.raises(IntegrityError):
+            await s.commit()
+
+
+async def test_l5_pin_errors_name_the_field(env):
+    """Inspection finding L5: the pin endpoint's 422s are field-shaped like the
+    rest of the API, so the form can attach them to the right field."""
+    c = env["client"]
+    env["as"](env["users"]["clubby"])
+    off = await c.patch("/map/events/1/location", json={"latitude": 40.0, "longitude": -106.63})
+    assert off.status_code == 422
+    assert off.json()["detail"][0]["loc"] == ["body", "latitude"]
+    assert off.json()["detail"][0]["msg"] == "That location is outside campus"
+    unknown = await c.patch("/map/events/1/location",
+                            json={"latitude": 52.13, "longitude": -106.63, "building_id": 999})
+    assert unknown.json()["detail"][0]["loc"] == ["body", "building_id"]
+
+
+async def test_m2_resubmitting_replaces_the_previous_executives(env):
+    """Inspection finding M2: a rejected request resubmitted with a different
+    executive list must drop the old executives, not add to them."""
+    c, u = env["client"], env["users"]
+    first = await c.post("/clubs", json=body())  # Fran (Treasurer) + Sam (Founder)
+    club_id = first.json()["id"]
+    env["as"](u["admin"])
+    await c.post(f"/admin/clubs/{club_id}/reject", json={"reason": "Wrong executives"})
+
+    env["as"](u["student"])
+    again = await c.post("/clubs", json=body(executives=[{"email": "cleo@usask.ca", "title": "VP"}]))
+    assert again.status_code == 201 and again.json()["id"] == club_id
+    titles = {e["email"]: e["title"] for e in again.json()["executives"]}
+    assert titles == {"cleo@usask.ca": "VP", "sam@usask.ca": "Founder"}  # Fran is gone
