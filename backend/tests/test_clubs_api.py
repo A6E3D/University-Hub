@@ -408,3 +408,19 @@ async def test_l5_pin_errors_name_the_field(env):
     unknown = await c.patch("/map/events/1/location",
                             json={"latitude": 52.13, "longitude": -106.63, "building_id": 999})
     assert unknown.json()["detail"][0]["loc"] == ["body", "building_id"]
+
+
+async def test_m2_resubmitting_replaces_the_previous_executives(env):
+    """Inspection finding M2: a rejected request resubmitted with a different
+    executive list must drop the old executives, not add to them."""
+    c, u = env["client"], env["users"]
+    first = await c.post("/clubs", json=body())  # Fran (Treasurer) + Sam (Founder)
+    club_id = first.json()["id"]
+    env["as"](u["admin"])
+    await c.post(f"/admin/clubs/{club_id}/reject", json={"reason": "Wrong executives"})
+
+    env["as"](u["student"])
+    again = await c.post("/clubs", json=body(executives=[{"email": "cleo@usask.ca", "title": "VP"}]))
+    assert again.status_code == 201 and again.json()["id"] == club_id
+    titles = {e["email"]: e["title"] for e in again.json()["executives"]}
+    assert titles == {"cleo@usask.ca": "VP", "sam@usask.ca": "Founder"}  # Fran is gone
