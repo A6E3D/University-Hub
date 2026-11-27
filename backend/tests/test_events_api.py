@@ -284,3 +284,71 @@ async def test_it_b9_managed_lists_only_own_club_all_statuses(env):
     assert r.status_code == 200, r.text
     got = {ev["id"]: ev["status"] for ev in r.json()}
     assert got == {1: "draft", 2: "published", 3: "cancelled"}
+
+
+# ------------------------------------------------- student-posted events
+
+
+def student_body(**over) -> dict:
+    start = datetime.now(UTC)
+    base = {"title": "Jam session", "description": "Bring a guitar",
+            "start_time": start.isoformat(), "end_time": (start + timedelta(hours=1)).isoformat(),
+            "latitude": 52.1310, "longitude": -106.6330}
+    base.update(over)
+    return base
+
+
+@pytest.mark.asyncio
+async def test_student_posts_event_without_a_club(env):
+    c = env["client"]
+    r = await c.post("/events/student", json=student_body())
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["club"] is None
+    assert body["status"] == "published"
+    assert body["can_manage"] is False
+    assert (body["latitude"], body["longitude"]) == (52.1310, -106.6330)
+    assert body["location_text"] == "Pinned on the map"
+
+    # Shows up for everyone, in the list and on the map, at the picked spot.
+    listed = (await c.get("/events")).json()
+    assert [e["club"] for e in listed if e["id"] == body["id"]] == [None]
+    pins = (await c.get("/map/events")).json()
+    pin = next(p for p in pins if p["id"] == body["id"])
+    assert pin["club"] is None and pin["latitude"] == 52.1310
+
+
+@pytest.mark.asyncio
+async def test_student_event_keeps_pin_but_takes_building_name(env):
+    r = await env["client"].post("/events/student", json=student_body(building_id=BUILDING))
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["building_name"] == "Thorvaldson"
+    assert body["location_text"] == "Thorvaldson"
+    # The hand-picked spot wins over the building's coordinates.
+    assert body["latitude"] == 52.1310
+
+
+@pytest.mark.asyncio
+async def test_student_event_cannot_be_managed_by_club_tools(env):
+    c = env["client"]
+    event_id = (await c.post("/events/student", json=student_body())).json()["id"]
+    env["as"](env["users"]["exec_a"])
+    assert (await c.post(f"/events/{event_id}/cancel")).status_code == 403
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "over, field",
+    [
+        ({"latitude": 40.0}, "latitude"),
+        ({"longitude": -100.0}, "longitude"),
+        ({"title": "  "}, "title"),
+        ({"building_id": 999}, "building_id"),
+        ({"start_time": (datetime.now(UTC) - timedelta(hours=1)).isoformat()}, "start_time"),
+    ],
+)
+async def test_student_event_rejects_bad_fields(env, over, field):
+    r = await env["client"].post("/events/student", json=student_body(**over))
+    assert r.status_code == 422
+    assert any(e["loc"][-1] == field for e in r.json()["detail"]), r.json()

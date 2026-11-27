@@ -67,7 +67,7 @@ export function matchesSearch(item: DashboardItem, query: string): boolean {
   if (!q) return true
   const fields =
     item.kind === 'event'
-      ? [item.event.title, item.event.club.name, item.event.building_name, item.event.location_text]
+      ? [item.event.title, item.event.club?.name, item.event.building_name, item.event.location_text]
       : [item.incident.category, item.incident.building_name, item.incident.location_text]
   return fields.some((field) => field?.toLowerCase().includes(q))
 }

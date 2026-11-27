@@ -81,7 +81,7 @@ export function EventsSection({
         </h2>
         {canEdit && (
           // Reuses the existing event form; ?club= pre-selects this club.
-          <Button size="sm" variant="secondary" render={<Link to={`/events/new?club=${clubId}`} />}>
+          <Button size="sm" variant="secondary" render={<Link to={`/events/new/club?club=${clubId}`} />}>
             <Plus aria-hidden="true" />
             New event
           </Button>

@@ -84,7 +84,13 @@ export function EventPanel({ event, onBack }: EventPanelProps) {
           </div>
           <h2 className="text-display text-[38px] leading-none text-pretty">{event.title}</h2>
           <p className="mt-1.5 text-base">
-            Hosted by <strong>{event.club.name}</strong>
+            {event.club ? (
+              <>
+                Hosted by <strong>{event.club.name}</strong>
+              </>
+            ) : (
+              'Posted by a student'
+            )}
           </p>
         </div>
 

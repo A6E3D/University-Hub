@@ -1,7 +1,7 @@
 // Owner: Muhammad Abeed Hassan (event management pages; taken over from
 // Borhan's B4 with his OK - the backend for these pages is his, unchanged).
 //
-// One form for BOTH /events/new and /events/:id/edit, so the two screens can
+// One form for BOTH /events/new/club and /events/:id/edit, so the two screens can
 // never drift apart. It is reference screen 04 "New event form" in
 // docs/team-plan.md section 6: one big card, an auto-fit field grid and a
 // coloured footer strip holding the status message + the submit buttons.
@@ -132,7 +132,8 @@ const fromLocalInput = (value: string) => new Date(value).toISOString()
 function initialValues(event: EventDetail | undefined, clubs: ClubRef[], defaultClubId?: number): Values {
   if (event) {
     return {
-      clubId: String(event.club.id),
+      // Only club events open in this form (student events aren't editable).
+      clubId: event.club ? String(event.club.id) : '',
       title: event.title,
       description: event.description,
       start: toLocalInput(event.start_time),
@@ -344,7 +345,7 @@ export function EventForm({
   // general admin looking at a club they aren't an executive of is still fine,
   // but be defensive) - always offer the current club so the Select isn't blank.
   const clubOptions =
-    event && !clubs.some((c) => c.id === event.club.id) ? [event.club, ...clubs] : clubs
+    event?.club && !clubs.some((c) => c.id === event.club?.id) ? [event.club, ...clubs] : clubs
 
   const set = <K extends keyof Values>(key: K, value: Values[K], errorKey?: string) => {
     setValues((prev) => ({ ...prev, [key]: value }))

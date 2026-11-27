@@ -61,10 +61,16 @@ export function EventPanel({ pin, onBack, onMove, moving }: EventPanelProps) {
         <div>
           <h2 className="text-display text-[40px] leading-[0.95] text-pretty">{pin.title}</h2>
           <p className="mt-2 text-muted-foreground">
-            Hosted by{' '}
-            <Link to={`/clubs/${pin.club.id}`} className="text-link text-foreground">
-              {pin.club.name}
-            </Link>
+            {pin.club ? (
+              <>
+                Hosted by{' '}
+                <Link to={`/clubs/${pin.club.id}`} className="text-link text-foreground">
+                  {pin.club.name}
+                </Link>
+              </>
+            ) : (
+              'Posted by a student'
+            )}
           </p>
         </div>
 

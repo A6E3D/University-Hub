@@ -27,5 +27,6 @@ class MapEventPin(BaseModel):
     longitude: float
     is_free: bool
     is_happening_now: bool
-    club: ClubRef
+    # None for a student-posted event (no hosting club).
+    club: ClubRef | None
     can_manage: bool

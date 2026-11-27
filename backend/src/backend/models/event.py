@@ -24,7 +24,8 @@ EVENT_STATUSES = ("draft", "published", "cancelled")
 
 
 class Event(Base, TimestampMixin):
-    """A club-hosted event. Only `published` events are visible to students."""
+    """An event, hosted by a club or posted by any student (`club_id` NULL).
+    Only `published` events are visible to students."""
 
     __tablename__ = "events"
     __table_args__ = (
@@ -34,7 +35,8 @@ class Event(Base, TimestampMixin):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id", ondelete="CASCADE"), nullable=False)
+    # NULL for a student-posted "something's happening here" event.
+    club_id: Mapped[int | None] = mapped_column(ForeignKey("clubs.id", ondelete="CASCADE"))
     organizer_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )

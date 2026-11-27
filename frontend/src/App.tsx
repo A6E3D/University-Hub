@@ -14,6 +14,7 @@ import { EventDetailPage } from '@/features/events/pages/event-detail-page'
 import { EventsPage } from '@/features/events/pages/events-page'
 import { ManageEventsPage } from '@/features/events/pages/manage-events-page'
 import { MyEventsPage } from '@/features/events/pages/my-events-page'
+import { NewClubEventPage } from '@/features/events/pages/new-club-event-page'
 import { NewEventPage } from '@/features/events/pages/new-event-page'
 import { ProfilePage } from '@/features/profile/pages/profile-page'
 import { CampusMapPage } from '@/features/map/pages/campus-map-page'
@@ -49,6 +50,7 @@ function App() {
             <Route path="/events" element={<EventsPage />} />
             <Route path="/events/manage" element={<ManageEventsPage />} />
             <Route path="/events/new" element={<NewEventPage />} />
+            <Route path="/events/new/club" element={<NewClubEventPage />} />
             <Route path="/events/mine" element={<MyEventsPage />} />
             <Route path="/events/:id" element={<EventDetailPage />} />
             <Route path="/events/:id/edit" element={<EditEventPage />} />

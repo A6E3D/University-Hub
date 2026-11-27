@@ -15,6 +15,7 @@ export type MapEventPin = {
   longitude: number
   is_free: boolean
   is_happening_now: boolean
-  club: ClubRef
+  /** null for a student-posted event. */
+  club: ClubRef | null
   can_manage: boolean
 }

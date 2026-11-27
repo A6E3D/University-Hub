@@ -63,6 +63,23 @@ export async function createEvent(body: EventWriteBody): Promise<EventDetail> {
   return (await httpClient.post<EventDetail>('/events', body)).data
 }
 
+/** Body of POST /events/student (StudentEventWrite): a student's event, no club. */
+export type StudentEventBody = {
+  title: string
+  description: string
+  start_time: string
+  end_time: string
+  latitude: number
+  longitude: number
+  building_id: number | null
+  location_text: string | null
+}
+
+/** Any student posts an event with no club; it's published straight away. */
+export async function createStudentEvent(body: StudentEventBody): Promise<EventDetail> {
+  return (await httpClient.post<EventDetail>('/events/student', body)).data
+}
+
 export async function updateEvent(id: number, body: EventWriteBody): Promise<EventDetail> {
   return (await httpClient.put<EventDetail>(`/events/${id}`, body)).data
 }

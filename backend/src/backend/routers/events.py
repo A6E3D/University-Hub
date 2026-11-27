@@ -1,7 +1,7 @@
 """Events (US-1.1A, 1.2A, event management) - §5.2. Owner: Borhan Uddin (see docs/team-plan.md §3.3).
 
 Thin layer: parse the request, call services/events.py, return its result.
-Static paths (/managed, /hostable-clubs) are declared before /{event_id}
+Static paths (/managed, /hostable-clubs, /student) are declared before /{event_id}
 """
 
 from typing import Annotated
@@ -9,7 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.api_types.events import ClubRef, EventCard, EventDetail, EventWrite
+from backend.api_types.events import ClubRef, EventCard, EventDetail, EventWrite, StudentEventWrite
 from backend.db_helper import get_db
 from backend.deps import get_current_profile
 from backend.models import User
@@ -65,6 +65,12 @@ async def sign_up_for_event(event_id: int, db: Db, profile: Profile) -> EventCar
 async def create_event(body: EventWrite, db: Db, profile: Profile) -> EventDetail:
     """Create an event as a draft. Publish it with POST /events/{id}/publish."""
     return await service.create_event(db, profile, body)
+
+
+@router.post("/student", response_model=EventDetail, status_code=status.HTTP_201_CREATED)
+async def create_student_event(body: StudentEventWrite, db: Db, profile: Profile) -> EventDetail:
+    """Any signed-in student posts an event with no club. Published at once."""
+    return await service.create_student_event(db, profile, body)
 
 
 @router.get("/{event_id}", response_model=EventDetail)

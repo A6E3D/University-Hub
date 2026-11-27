@@ -23,7 +23,6 @@ import { useCurrentLocation } from '@/features/dashboard/use-current-location'
 import { useDashboardData } from '@/features/dashboard/use-dashboard-data'
 import { HeatLayer, type HeatGradient } from '@/features/incidents/components/heat-layer'
 import { IncidentCard } from '@/features/incidents/components/incident-card'
-import { useProfile } from '@/providers/profile-provider'
 
 /** Hands the Leaflet map instance up to the page. */
 function MapHandle({ onReady }: { onReady: (map: LeafletMap) => void }) {
@@ -47,7 +46,6 @@ const quickButton =
 
 export function DashboardPage() {
   const navigate = useNavigate()
-  const { isAdmin, isClubAdmin } = useProfile()
   const { items, buildings, loading, error, reload } = useDashboardData()
   const location = useCurrentLocation()
   const { signals, reload: reloadSignals } = useSignals()
@@ -111,17 +109,13 @@ export function DashboardPage() {
 
   const selected = items.find((item) => item.key === selectedKey) ?? null
 
-  // Reports weigh by severity; each "Incident now" signal counts like a
-  // medium report (signals are never pins - they only show here and in the
-  // building label counts).
+  // The heat map is only what's happening *now*: "Incident now" and
+  // "Activity now" signals (12 h). Filed incident reports stay as pins and
+  // don't add heat. Signals are never pins - they only show here and in the
+  // building label counts.
   const heatPoints = useMemo(
-    (): [number, number, number][] => [
-      ...items.flatMap((item): [number, number, number][] =>
-        item.kind === 'incident' ? [[item.latLng[0], item.latLng[1], item.incident.weight]] : [],
-      ),
-      ...signals.filter((sig) => sig.kind === 'incident').map((sig): [number, number, number] => [sig.latitude, sig.longitude, 0.7]),
-    ],
-    [items, signals],
+    () => signals.filter((sig) => sig.kind === 'incident').map((sig): [number, number, number] => [sig.latitude, sig.longitude, 0.7]),
+    [signals],
   )
   const activityPoints = useMemo(
     () => signals.filter((sig) => sig.kind === 'activity').map((sig): [number, number, number] => [sig.latitude, sig.longitude, 0.7]),
@@ -227,8 +221,10 @@ export function DashboardPage() {
           {heat && <HeatLayer points={activityPoints} gradient={ACTIVITY_GRADIENT} />}
           {heat && <HeatLayer points={heatPoints} />}
           <BuildingLabels buildings={buildings} counts={signalCounts} onSelectBuilding={selectBuilding} />
+          {/* Heat map mode shows only the "now" signals: no event or incident
+              pins (building selection still works). */}
           <DashboardPins
-            items={visible}
+            items={heat ? [] : visible}
             buildings={buildings}
             selectedKey={selectedKey}
             highlightedKeys={query.trim() ? visible.map((item) => item.key) : []}
@@ -247,7 +243,7 @@ export function DashboardPage() {
         </CampusMap>
 
         <FilterChips value={filter} onChange={setFilter} heat={heat} onHeatChange={setHeat} />
-        <MapLegend />
+        <MapLegend heat={heat} />
         <RecenterButton location={location} following={following} onRecenter={recenter} />
 
         <div className="absolute bottom-6 left-1/2 z-[1000] flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap justify-center gap-3">
@@ -269,12 +265,12 @@ export function DashboardPage() {
               reloadSignals()
             }}
           />
-          {(isAdmin || isClubAdmin) && (
-            <button type="button" onClick={() => navigate('/events/new')} className={`${quickButton} bg-brand-pink`}>
-              <span className="grid size-[26px] place-items-center rounded-full bg-ink text-[19px] text-brand-pink">+</span>
-              New event
-            </button>
-          )}
+          {/* Anyone can post an event (no club needed); club executives
+              create their club's events from Manage events. */}
+          <button type="button" onClick={() => navigate('/events/new')} className={`${quickButton} bg-brand-pink`}>
+            <span className="grid size-[26px] place-items-center rounded-full bg-ink text-[19px] text-brand-pink">+</span>
+            New event
+          </button>
         </div>
       </div>
     </div>

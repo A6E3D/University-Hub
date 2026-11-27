@@ -14,7 +14,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.api_types.events import ClubRef, EventCard, EventDetail, EventWrite
+from backend.api_types.events import ClubRef, EventCard, EventDetail, EventWrite, StudentEventWrite
 from backend.deps import ensure_can_manage_club, get_managed_club_ids
 from backend.models import Building, Club, Event, EventSignup, User
 
@@ -46,8 +46,8 @@ def is_happening_now(start_time: datetime, end_time: datetime, now: datetime) ->
 #card_select() makes the query, then the_to_helpers converts the rows into EventCard or EventDetail Objs
 
 def card_select() -> Select:
-    """Events joined with what a card needs - club, building name and attendee
-    count - in a single query (the count is a correlated subquery, so there's
+    """Events joined with what a card needs - club (if any), building name and
+    attendee count - in a single query (the count is a correlated subquery, so there's
     no N+1)."""
     attendee_count = (
         select(func.count())
@@ -63,7 +63,8 @@ def card_select() -> Select:
             Building.name.label("building_name"),
             attendee_count.label("attendee_count"),
         )
-        .join(Club, Club.id == Event.club_id)
+        # Outer join: a student-posted event has no club.
+        .outerjoin(Club, Club.id == Event.club_id)
         .outerjoin(Building, Building.id == Event.building_id)
     )
 
@@ -82,7 +83,7 @@ def _card_fields(row: Any, now: datetime) -> dict[str, Any]:
         "is_free": is_free(event.cost),
         "is_happening_now": is_happening_now(event.start_time, event.end_time, now),
         "attendee_count": row.attendee_count,
-        "club": ClubRef(id=event.club_id, name=row.club_name),
+        "club": ClubRef(id=event.club_id, name=row.club_name) if event.club_id is not None else None,
     }
 
 
@@ -298,6 +299,39 @@ async def create_event(db: AsyncSession, user: User, body: EventWrite) -> EventD
         latitude=building.latitude if building else None,
         longitude=building.longitude if building else None,
         status="draft",
+    )
+    db.add(event)
+    await db.commit()
+    return await detail_for_manager(db, user, event.id)
+
+
+# Text shown for a student event pinned on the map with no building or details.
+PINNED_LOCATION_TEXT = "Pinned on the map"
+
+
+async def create_student_event(db: AsyncSession, user: User, body: StudentEventWrite) -> EventDetail:
+    """POST /events/student - any student says "something's happening here".
+
+    No club and no draft step: it goes straight onto the Events list and the
+    map at the exact spot picked (not the building's). Nobody can edit it
+    afterwards; it drops off once it ends."""
+    now = utc_now()
+    if body.start_time < now - START_TIME_GRACE:
+        raise _field_error("start_time", "Start time can't be in the past")
+    building = await _get_building(db, body.building_id)
+
+    event = Event(
+        club_id=None,
+        organizer_id=user.id,
+        title=body.title,
+        description=body.description,
+        start_time=body.start_time,
+        end_time=body.end_time,
+        location_text=body.location_text or (building.name if building else PINNED_LOCATION_TEXT),
+        building_id=body.building_id,
+        latitude=body.latitude,
+        longitude=body.longitude,
+        status="published",
     )
     db.add(event)
     await db.commit()

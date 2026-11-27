@@ -254,15 +254,19 @@ function EventRow({ event }: { event: EventCard }) {
         </div>
       </TableCell>
       <TableCell>
-        <Link
-          to={`/clubs/${event.club.id}`}
-          className="text-link"
-          // Don't also open the event when the club name is clicked.
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-        >
-          {event.club.name}
-        </Link>
+        {event.club ? (
+          <Link
+            to={`/clubs/${event.club.id}`}
+            className="text-link"
+            // Don't also open the event when the club name is clicked.
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            {event.club.name}
+          </Link>
+        ) : (
+          <span className="text-muted-foreground">Student event</span>
+        )}
       </TableCell>
       <TableCell>
         <BuildingLabel

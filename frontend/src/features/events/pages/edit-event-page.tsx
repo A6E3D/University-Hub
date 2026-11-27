@@ -68,7 +68,11 @@ export function EditEventPage() {
     return (
       <Page eyebrow="Events · edit" title="Not your event.">
         <div className="flex max-w-xl flex-col items-start gap-3 rounded-xl border-2 border-foreground bg-card p-6 shadow-hard-lg">
-          <p className="text-muted-foreground">Only executives of {loaded.club.name} can edit this event.</p>
+          <p className="text-muted-foreground">
+            {loaded.club
+              ? `Only executives of ${loaded.club.name} can edit this event.`
+              : "Events posted by students can't be edited."}
+          </p>
           <Button variant="outline" render={<Link to={`/events/${loaded.id}`} />}>
             ← Back to the event
           </Button>
