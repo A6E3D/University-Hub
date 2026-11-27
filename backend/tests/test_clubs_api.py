@@ -5,9 +5,11 @@ Supabase project is needed. Needs dev deps: pytest, pytest-asyncio, aiosqlite, h
 Owner: Muhammad Abeed Hassan.
 """
 
+import asyncio
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 import pytest_asyncio
@@ -346,3 +348,37 @@ async def test_l1_deleting_the_founder_keeps_an_approved_club(env):
     chess = next(x for x in approved if x["id"] == 100)
     assert chess["name"] == "Chess Club" and chess["requested_by"] is None
     assert "Chess Club" in [x["name"] for x in (await c.get("/clubs")).json()]
+
+
+async def test_m1_two_admins_deciding_at_once_only_one_wins(env):
+    """Inspection finding M1: approve and reject used to read, check "pending"
+    and commit separately, so two admins acting at once could both succeed.
+    Now exactly one decision is applied and the other gets 409."""
+    c, u = env["client"], env["users"]
+    club_id = (await c.post("/clubs", json=body())).json()["id"]
+    env["as"](u["admin"])
+    approve, reject = await asyncio.gather(
+        c.post(f"/admin/clubs/{club_id}/approve"),
+        c.post(f"/admin/clubs/{club_id}/reject", json={"reason": "Too vague"}),
+    )
+    assert sorted([approve.status_code, reject.status_code]) == [200, 409]
+    winner = approve if approve.status_code == 200 else reject
+    async for s in app.dependency_overrides[get_db]():
+        club = await s.get(Club, club_id)
+        assert club.status == winner.json()["status"]
+        # Approved clubs are ratified today (campus time, L3); rejected ones never are.
+        expected = datetime.now(ZoneInfo("America/Regina")).date() if club.status == "approved" else None
+        assert club.ratified_on == expected
+
+
+async def test_m1_reject_clears_a_stale_ratification_date(env):
+    c, u = env["client"], env["users"]
+    async for s in app.dependency_overrides[get_db]():
+        s.add(Club(id=200, name="Stale Club", description="d", category="Arts", status="pending",
+                   requested_by=u["student"].id, ratified_on=date(2020, 1, 1)))
+        await s.commit()
+    env["as"](u["admin"])
+    r = await c.post("/admin/clubs/200/reject", json={"reason": "No"})
+    assert r.status_code == 200 and r.json()["status"] == "rejected"
+    async for s in app.dependency_overrides[get_db]():
+        assert (await s.get(Club, 200)).ratified_on is None
