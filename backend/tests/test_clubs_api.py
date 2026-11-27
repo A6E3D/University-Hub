@@ -382,3 +382,15 @@ async def test_m1_reject_clears_a_stale_ratification_date(env):
     assert r.status_code == 200 and r.json()["status"] == "rejected"
     async for s in app.dependency_overrides[get_db]():
         assert (await s.get(Club, 200)).ratified_on is None
+
+
+async def test_l4_names_differing_only_in_case_cannot_both_be_saved(env):
+    """Inspection finding L4: the database itself now refuses a club whose
+    name matches another one ignoring case, even if the API check is skipped."""
+    from sqlalchemy.exc import IntegrityError
+
+    async for s in app.dependency_overrides[get_db]():
+        s.add(Club(name="CHESS CLUB", description="d", category="Social", status="pending",
+                   requested_by=env["users"]["student"].id))
+        with pytest.raises(IntegrityError):
+            await s.commit()

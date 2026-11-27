@@ -6,6 +6,7 @@ from datetime import date, datetime
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Column,
     Date,
     DateTime,
     ForeignKey,
@@ -29,7 +30,14 @@ class Club(Base, TimestampMixin):
     approves (ratifies) or rejects it."""
 
     __tablename__ = "clubs"
-    __table_args__ = (CheckConstraint(check_in("status", CLUB_STATUSES), name="clubs_status_check"),)
+    __table_args__ = (
+        CheckConstraint(check_in("status", CLUB_STATUSES), name="clubs_status_check"),
+        # The service checks names case-insensitively, but UNIQUE(name) alone
+        # let "Chess Club" and "chess club" both in when requested at the same
+        # moment (inspection L4). Existing databases:
+        # backend/sql/2026-11-27-shabab-club-name-lower-unique.sql.
+        Index("clubs_name_lower_key", func.lower(Column("name", String)), unique=True),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String, unique=True, nullable=False)
