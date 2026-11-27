@@ -9,6 +9,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { errorMessage, searchUsers } from '@/features/clubs/api'
 import type { AdminUser } from '@/features/clubs/types'
 
+// GET /admin/users returns at most this many rows (routers/admin_users.py).
+// When a page is full, say so instead of silently hiding the rest (inspection L7).
+const USER_SEARCH_LIMIT = 50
+
 export function UsersTab() {
   const [searchParams] = useSearchParams()
   // `?tab=users&q=` lets the clubs tab deep-link to a user.
@@ -81,45 +85,52 @@ export function UsersTab() {
           </p>
         </div>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead className="hidden sm:table-cell">Email</TableHead>
-              <TableHead className="hidden md:table-cell">Executive of</TableHead>
-              <TableHead className="text-right">Role</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {users.map((u) => (
-              <TableRow key={u.id}>
-                <TableCell className="font-medium">
-                  {u.full_name}
-                  <div className="text-xs text-muted-foreground sm:hidden">{u.email}</div>
-                </TableCell>
-                <TableCell className="hidden sm:table-cell">{u.email}</TableCell>
-                <TableCell className="hidden md:table-cell">
-                  {u.executive_of.length === 0 ? (
-                    <span className="text-muted-foreground">—</span>
-                  ) : (
-                    <div className="flex flex-wrap gap-1">
-                      {u.executive_of.map((name) => (
-                        <Badge key={name} variant="lavender">
-                          {name}
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
-                </TableCell>
-                <TableCell className="text-right">
-                  <Badge variant={u.role === 'admin' ? 'pink' : 'default'}>
-                    {u.role === 'admin' ? 'Admin' : 'Student'}
-                  </Badge>
-                </TableCell>
+        <>
+          {users.length >= USER_SEARCH_LIMIT && (
+            <p className="text-eyebrow text-muted-foreground">
+              Showing the first {USER_SEARCH_LIMIT} users. Search by name or email to find someone else.
+            </p>
+          )}
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead className="hidden sm:table-cell">Email</TableHead>
+                <TableHead className="hidden md:table-cell">Executive of</TableHead>
+                <TableHead className="text-right">Role</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {users.map((u) => (
+                <TableRow key={u.id}>
+                  <TableCell className="font-medium">
+                    {u.full_name}
+                    <div className="text-xs text-muted-foreground sm:hidden">{u.email}</div>
+                  </TableCell>
+                  <TableCell className="hidden sm:table-cell">{u.email}</TableCell>
+                  <TableCell className="hidden md:table-cell">
+                    {u.executive_of.length === 0 ? (
+                      <span className="text-muted-foreground">—</span>
+                    ) : (
+                      <div className="flex flex-wrap gap-1">
+                        {u.executive_of.map((name) => (
+                          <Badge key={name} variant="lavender">
+                            {name}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Badge variant={u.role === 'admin' ? 'pink' : 'default'}>
+                      {u.role === 'admin' ? 'Admin' : 'Student'}
+                    </Badge>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </>
       )}
     </div>
   )
