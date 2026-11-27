@@ -181,7 +181,9 @@ async def test_it_h3_requester_and_admin_can_view_pending_club(env):
 async def test_it_h4_member_count_includes_executives(env):
     data = (await env["client"].get("/clubs/100")).json()
     assert data["member_count"] == 7
-    assert len(data["members"]) == 7
+    # Followers are counted but never listed by name (club-page-decisions.md).
+    assert len(data["members"]) == 3
+    assert {member["role"] for member in data["members"]} == {"executive"}
 
 
 async def test_it_h5_portfolio_splits_and_sorts_published_events(env):

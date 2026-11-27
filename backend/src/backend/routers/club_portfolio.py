@@ -192,10 +192,11 @@ async def get_club_portfolio(
             for member in members
             if member.role == "executive"
         ],
-        # TODO(step 2): drop `members` from the public response once the new
-        # page is live - the plan says followers are never listed by name.
-        # Kept for now so the current page keeps rendering.
-        members=members,
+        # Followers are never listed by name (privacy: following a faith or
+        # identity club can be personal; docs/club-page-decisions.md). The new
+        # page is live and no longer reads this list, so it now carries the
+        # executives only; the field stays so older clients don't break.
+        members=[member for member in members if member.role == "executive"],
         member_count=len(members),
         is_member=membership is not None,
         upcoming_events=[
