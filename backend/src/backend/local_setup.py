@@ -52,13 +52,24 @@ async def _wait_for_auth_and_storage(conn: asyncpg.Connection) -> None:
     raise RuntimeError("auth/storage tables never appeared - check `docker compose logs auth storage`")
 
 
+# Files the local stack can't work without: the club-media bucket and its
+# upload rules. If one fails, setup stops (and so does the backend, which
+# waits for setup) instead of starting with uploads quietly blocked.
+REQUIRED_SQL = ("-club-media-storage.sql",)
+
+
 async def _apply_sql(conn: asyncpg.Connection) -> None:
+    failed_required: list[str] = []
     for path in sorted(SQL_DIR.glob("*.sql")):
         try:
             await conn.execute(path.read_text(encoding="utf-8"))
             print(f"applied {path.name}")
-        except Exception as exc:  # noqa: BLE001 - report and carry on, one bad file shouldn't hide the rest
+        except Exception as exc:  # noqa: BLE001 - report every file first, then decide
             print(f"WARNING: {path.name} failed: {exc}")
+            if path.name.endswith(REQUIRED_SQL):
+                failed_required.append(path.name)
+    if failed_required:
+        raise RuntimeError(f"required SQL failed: {', '.join(failed_required)} - see the warnings above")
 
 
 def _create_auth_user(email: str, password: str, full_name: str) -> None:
