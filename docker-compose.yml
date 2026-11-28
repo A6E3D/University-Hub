@@ -148,7 +148,13 @@ services:
         condition: service_completed_successfully
     environment:
       DATABASE_URL: postgresql+asyncpg://postgres:local-only-db-password@db:5432/postgres
-      SUPABASE_URL: http://gateway
+      # The address the BROWSER uses for Supabase: uploaded image URLs start
+      # with it, and the backend only accepts images under
+      # {SUPABASE_URL}/storage/v1/object/public/club-media/ (club_page.py).
+      # "http://gateway" would make every upload fail with a 422. The backend
+      # never calls this URL itself here: local tokens are HS256, checked with
+      # SUPABASE_JWT_SECRET, so the JWKS lookup is skipped.
+      SUPABASE_URL: http://localhost:54321
       SUPABASE_JWT_SECRET: *jwt_secret
       ENVIRONMENT: local
       ADMIN_EMAILS: admin@example.com
