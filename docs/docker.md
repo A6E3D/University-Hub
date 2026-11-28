@@ -13,7 +13,7 @@ build). Open http://localhost:5173, press "Demo admin" or "Demo student" on the
 sign-in page, then Sign in. Nothing else: no .env file, no Supabase or Google
 account. Stop with Ctrl+C; `docker compose down -v` also wipes the data.
 Needs internet for the map tiles and demo photos, and ports 5173, 8000 and
-54321 free. The same steps are in the root README ("Quick start with Docker").
+54321 free. The same steps are in the root README ("Easy setup (for the TA)").
 
 ## What runs
 

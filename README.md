@@ -6,18 +6,44 @@ CMPT 370 · Team 23 (Pterodactyl Cyborg) · Mir Shabab Hasnat (pnh498), Borhan U
 
 ---
 
+## Easy setup (for the TA)
+
+Everything runs on your computer with one command: the app, a local Supabase (database, sign-in, photo storage), two ready-made accounts and demo data. No `.env` files, Supabase account or Google account needed.
+
+1. Install and start **[Docker Desktop](https://www.docker.com/products/docker-desktop/)** (check with `docker compose version`).
+2. Get the code and start it:
+
+   ```
+   git clone https://git.cs.usask.ca/cmpt370-group/cmpt370-project.git
+   cd cmpt370-project
+   docker compose up --build
+   ```
+
+3. Wait until the output settles (first run: several minutes), then open **http://localhost:5173**.
+4. Press **Get Started**, then **Demo admin** or **Demo student**, then **Sign in**:
+
+   | Account | Email | Password |
+   |---|---|---|
+   | Admin (also runs every demo club) | `admin@example.com` | `admin-password` |
+   | Student (has clubs, sign-ups and liked photos) | `student@example.com` | `student-password` |
+
+Stop with `Ctrl+C`. More detail (reset, ports, what runs): [Docker details](#docker-details).
+
+---
+
 ## Contents
 
-1. [Features](#features)
-2. [Tech stack](#tech-stack)
-3. [Prerequisites](#prerequisites)
-4. [Quick start with Docker](#quick-start-with-docker)
-5. [Manual installation](#manual-installation)
-6. [Using the product](#using-the-product)
-7. [Running the tests](#running-the-tests)
-8. [Project structure](#project-structure)
-9. [Auth flow](#auth-flow)
-10. [Troubleshooting](#troubleshooting)
+1. [Easy setup (for the TA)](#easy-setup-for-the-ta)
+2. [Features](#features)
+3. [Tech stack](#tech-stack)
+4. [Prerequisites](#prerequisites)
+5. [Docker details](#docker-details)
+6. [Manual installation](#manual-installation)
+7. [Using the product](#using-the-product)
+8. [Running the tests](#running-the-tests)
+9. [Project structure](#project-structure)
+10. [Auth flow](#auth-flow)
+11. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -42,7 +68,7 @@ CMPT 370 · Team 23 (Pterodactyl Cyborg) · Mir Shabab Hasnat (pnh498), Borhan U
 
 ## Prerequisites
 
-**Docker quick start:** only Git and Docker are needed.
+**Easy setup (Docker):** only Git and Docker are needed.
 
 | Tool | Version | Check with |
 |---|---|---|
@@ -64,17 +90,9 @@ All Python and npm libraries are installed by `poetry install` and `npm ci` from
 
 ---
 
-## Quick start with Docker
+## Docker details
 
-Runs the whole app on your computer, including a local copy of Supabase (database, sign-in and photo storage), already loaded with demo data. No `.env` files, no Supabase account and no Google account are needed.
-
-```
-git clone https://git.cs.usask.ca/cmpt370-group/cmpt370-project.git
-cd cmpt370-project
-docker compose up --build
-```
-
-The first run takes several minutes while images download and build. When the output settles, open **http://localhost:5173**, press **Get Started**, then **Demo admin** or **Demo student**, then **Sign in**.
+The steps are in [Easy setup (for the TA)](#easy-setup-for-the-ta). The demo accounts:
 
 | Demo account | Email | Password | What it shows |
 |---|---|---|---|
