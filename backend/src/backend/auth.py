@@ -37,6 +37,17 @@ def _get_jwks_client() -> PyJWKClient:
 def _decode_token(token: str) -> dict[str, Any]:
     settings = get_settings()
 
+    # A token signed with the shared secret (HS256) is checked with it directly,
+    # no JWKS lookup. Hosted Supabase signs with ES256/RS256 so it never takes
+    # this path; the all-local Docker stack (docker-compose.yml) signs HS256.
+    if settings.supabase_jwt_secret and jwt.get_unverified_header(token).get("alg") == "HS256":
+        return jwt.decode(
+            token,
+            settings.supabase_jwt_secret,
+            algorithms=["HS256"],
+            audience=_EXPECTED_AUDIENCE,
+        )
+
     try:
         signing_key = _get_jwks_client().get_signing_key_from_jwt(token)
     except jwt.PyJWKClientError:

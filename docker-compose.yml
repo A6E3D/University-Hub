@@ -1,0 +1,182 @@
+# The WHOLE app on your computer, nothing to configure (Abeed, 2026-11-27):
+#
+#   docker compose up --build
+#
+# Then open http://localhost:5173 and sign in with a demo account shown on the
+# sign-in page. No .env files, no Supabase account, no Google account.
+#
+# What runs: a local copy of Supabase (db + auth + storage + a gateway that
+# gives them one address), a one-time "setup" job (tables, storage bucket,
+# demo users, demo data), the FastAPI backend and the React site.
+# Every secret below is a throwaway LOCAL value; it protects nothing real.
+# Decisions: docs/docker.md.
+
+x-local-secrets:
+  # The password for the local database (all services share it).
+  - &db_password local-only-db-password
+  # Signs and checks every login token. Supabase's own documented demo value.
+  - &jwt_secret super-secret-jwt-token-with-at-least-32-characters-long
+  # Two tokens signed with the secret above (role anon / service_role, valid to 2100).
+  - &anon_key eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjQxMDI0NDQ4MDB9.VvlDgpaYT6GTeaE78qFSgDIebG4Gf5JRtkSPX6bnVSo
+  - &service_key eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6NDEwMjQ0NDgwMH0.DST99esEWFRlRtFqDKt6n2xWzoXeM_U_1l-lkU5_jWg
+
+services:
+  db:
+    image: supabase/postgres:17.6.1.136
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf", "-c", "log_min_messages=fatal"]
+    environment:
+      POSTGRES_PASSWORD: *db_password
+      POSTGRES_DB: postgres
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./docker/db/roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-roles.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Supabase Auth (GoTrue): sign-up / sign-in / tokens. Email + password only
+  # (Google needs real Google credentials), accounts confirmed automatically.
+  auth:
+    image: supabase/gotrue:v2.197.0
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: "9999"
+      API_EXTERNAL_URL: http://localhost:54321
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:local-only-db-password@db:5432/postgres
+      GOTRUE_SITE_URL: http://localhost:5173
+      GOTRUE_URI_ALLOW_LIST: http://localhost:5173/**
+      GOTRUE_DISABLE_SIGNUP: "false"
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_EXP: "3600"
+      GOTRUE_JWT_SECRET: *jwt_secret
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9999/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Storage needs PostgREST around (as in Supabase's own setup).
+  rest:
+    image: postgrest/postgrest:v14.18
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGRST_DB_URI: postgres://authenticator:local-only-db-password@db:5432/postgres
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: *jwt_secret
+    command: ["postgrest"]
+
+  # Supabase Storage: the club photo / event poster uploads (bucket club-media).
+  storage:
+    image: supabase/storage-api:v1.89.12
+    depends_on:
+      db:
+        condition: service_healthy
+      rest:
+        condition: service_started
+    environment:
+      ANON_KEY: *anon_key
+      SERVICE_KEY: *service_key
+      POSTGREST_URL: http://rest:3000
+      AUTH_JWT_SECRET: *jwt_secret
+      DATABASE_URL: postgres://supabase_storage_admin:local-only-db-password@db:5432/postgres
+      STORAGE_PUBLIC_URL: http://localhost:54321
+      REQUEST_ALLOW_X_FORWARDED_PATH: "true"
+      FILE_SIZE_LIMIT: "52428800"
+      STORAGE_BACKEND: file
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      GLOBAL_S3_BUCKET: stub
+      TENANT_ID: stub
+      REGION: stub
+      ENABLE_IMAGE_TRANSFORMATION: "false"
+    volumes:
+      - storage-data:/var/lib/storage
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5000/status"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  # http://localhost:54321 : the one address the browser uses for Supabase.
+  gateway:
+    image: nginx:1.27-alpine
+    depends_on:
+      auth:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+    volumes:
+      - ./docker/gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "54321:80"
+
+  # Runs once: creates the tables, applies backend/sql/*.sql (storage bucket
+  # and rules), makes the demo users and loads the demo data. Safe to re-run.
+  setup:
+    build: ./backend
+    command: ["python", "-m", "backend.local_setup"]
+    depends_on:
+      db:
+        condition: service_healthy
+      gateway:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:local-only-db-password@db:5432/postgres
+      SUPABASE_URL: http://gateway
+      SUPABASE_SERVICE_ROLE_KEY: *service_key
+      ENVIRONMENT: local
+    restart: "no"
+
+  backend:
+    build: ./backend
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:local-only-db-password@db:5432/postgres
+      SUPABASE_URL: http://gateway
+      SUPABASE_JWT_SECRET: *jwt_secret
+      ENVIRONMENT: local
+      ADMIN_EMAILS: admin@example.com
+      CORS_ORIGINS: http://localhost:5173
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # The BROWSER calls these, so they are addresses as seen from your computer.
+        VITE_API_URL: localhost:8000
+        VITE_SUPABASE_URL: http://localhost:54321
+        VITE_SUPABASE_ANON_KEY: *anon_key
+        VITE_LOCAL_AUTH: "true"
+        VITE_TESTING_MODE: "false"
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "5173:80"
+
+volumes:
+  db-data:
+  storage-data:
