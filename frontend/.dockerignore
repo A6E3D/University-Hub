@@ -1,0 +1,6 @@
+# .env stays out of the build: values come in as build arguments instead.
+.env
+.env.*
+!.env.example
+node_modules
+dist

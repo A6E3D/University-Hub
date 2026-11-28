@@ -7,6 +7,8 @@ type AuthProviderState = {
   user: User | null
   loading: boolean
   signInWithGoogle: () => Promise<void>
+  /** Local Docker stack only (VITE_LOCAL_AUTH): returns an error message, or null on success. */
+  signInWithPassword: (email: string, password: string, createAccount: boolean) => Promise<string | null>
   signOut: () => Promise<void>
 }
 
@@ -15,6 +17,7 @@ const initialState: AuthProviderState = {
   user: null,
   loading: true,
   signInWithGoogle: async () => {},
+  signInWithPassword: async () => null,
   signOut: async () => {},
 }
 
@@ -83,6 +86,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           queryParams: { prompt: 'select_account' },
         },
       })
+    },
+    // The local stack has no Google, so it signs in with email + password
+    // (accounts are auto-confirmed there). Not shown on the hosted site.
+    signInWithPassword: async (email, password, createAccount) => {
+      await supabase.auth.signOut({ scope: 'local' })
+      const { error } = createAccount
+        ? await supabase.auth.signUp({ email, password })
+        : await supabase.auth.signInWithPassword({ email, password })
+      return error ? error.message : null
     },
     signOut: async () => {
       await supabase.auth.signOut()
