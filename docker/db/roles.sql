@@ -1,9 +1,10 @@
 -- Gives the Supabase service users (auth, storage, ...) the database password.
--- Same as Supabase's own docker setup. Local-only password, never use in production.
+-- Local-only password, never use in production.
+-- Only roles that exist in this Postgres image get it (newer images dropped
+-- some, e.g. supabase_functions_admin, and a missing role must not stop startup).
 \set pgpass `echo "$POSTGRES_PASSWORD"`
 
-ALTER USER authenticator WITH PASSWORD :'pgpass';
-ALTER USER pgbouncer WITH PASSWORD :'pgpass';
-ALTER USER supabase_auth_admin WITH PASSWORD :'pgpass';
-ALTER USER supabase_functions_admin WITH PASSWORD :'pgpass';
-ALTER USER supabase_storage_admin WITH PASSWORD :'pgpass';
+SELECT format('ALTER USER %I WITH PASSWORD %L', rolname, :'pgpass')
+FROM pg_roles
+WHERE rolname IN ('authenticator', 'pgbouncer', 'supabase_auth_admin', 'supabase_functions_admin', 'supabase_storage_admin')
+\gexec

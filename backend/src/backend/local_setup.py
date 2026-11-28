@@ -7,7 +7,8 @@ with the hosted Supabase. Safe to re-run - every step skips what already exists.
 2. apply backend/sql/*.sql (storage bucket + upload rules; the rest are
    "safe to re-run" ALTERs),
 3. create two demo accounts in the local auth server and their profiles,
-4. load the demo data (the same seed as `python -m backend.seed`).
+4. load the demo data (the same seed as `python -m backend.seed`),
+5. give the student account followed clubs, event sign-ups and liked photos.
 """
 
 import asyncio
@@ -106,6 +107,38 @@ async def _create_profiles(conn: asyncpg.Connection) -> None:
         )
 
 
+async def _give_student_activity(conn: asyncpg.Connection) -> None:
+    """Runs AFTER the seed. The seed makes the admin the president of every demo
+    club and the author of the events and photos; the student account would
+    otherwise open to an empty profile. Gives it followed clubs, event sign-ups
+    and a few liked / saved photos. Safe to re-run (ON CONFLICT DO NOTHING)."""
+    student_id = await conn.fetchval("SELECT id FROM users WHERE email = $1", DEMO_USERS[1][0])
+    if student_id is None:
+        return
+    await conn.execute(
+        """INSERT INTO club_members (club_id, user_id, role)
+           SELECT id, $1, 'member' FROM clubs WHERE status = 'approved' ORDER BY id LIMIT 6
+           ON CONFLICT DO NOTHING""",
+        student_id,
+    )
+    await conn.execute(
+        """INSERT INTO event_signups (event_id, user_id)
+           SELECT id, $1 FROM events WHERE status = 'published' AND start_time > now()
+           ORDER BY start_time LIMIT 5
+           ON CONFLICT DO NOTHING""",
+        student_id,
+    )
+    await conn.execute(
+        "INSERT INTO club_media_likes (media_id, user_id) SELECT id, $1 FROM club_media ORDER BY id LIMIT 8 ON CONFLICT DO NOTHING",
+        student_id,
+    )
+    await conn.execute(
+        "INSERT INTO club_media_saves (media_id, user_id) SELECT id, $1 FROM club_media ORDER BY id DESC LIMIT 4 ON CONFLICT DO NOTHING",
+        student_id,
+    )
+    print("student demo activity ready")
+
+
 async def main() -> None:
     from backend.db_helper import get_engine
     from backend.models import Base, app_tables
@@ -126,6 +159,12 @@ async def main() -> None:
         await conn.close()
 
     await seed_main()
+
+    conn = await asyncpg.connect(_dsn())
+    try:
+        await _give_student_activity(conn)
+    finally:
+        await conn.close()
     print("local setup done")
 
 
