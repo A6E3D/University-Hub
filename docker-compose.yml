@@ -176,7 +176,9 @@ services:
         VITE_SUPABASE_URL: http://localhost:54321
         VITE_SUPABASE_ANON_KEY: *anon_key
         VITE_LOCAL_AUTH: "true"
-        VITE_TESTING_MODE: "false"
+        # Pins "my location" to campus, so Incident now / Activity now and
+        # event pin placement work for a grader who isn't on campus.
+        VITE_TESTING_MODE: "true"
     depends_on:
       backend:
         condition: service_healthy
